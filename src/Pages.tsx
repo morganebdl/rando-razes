@@ -1,0 +1,241 @@
+import { useState } from 'preact/hooks';
+import { arrondi, kmParAdherent } from '../shared/km';
+import { listerPresents } from '../shared/mail';
+import { nomComplet } from '../shared/noms';
+import { ecrireNombre } from '../shared/nombres';
+import { saisonDe } from '../shared/saison';
+import type { Accueil as Donnees, Rando } from '../shared/types';
+import type { ErreurApi } from './api';
+import type { Appel, Fini } from './Formulaire';
+import { aujourdhui, dateLongue, nbPresents, pluriel } from './outils';
+
+const recentes = (randos: Rando[]) =>
+  randos.filter((r) => r.statut === 'terminée').sort((a, b) => b.date.localeCompare(a.date));
+const nomGuide = (d: Donnees, r: Rando) => {
+  const g = d.membres.find((m) => m.id === r.idGuide);
+  return g ? nomComplet(g) : r.guideExterieur || 'Sans guide';
+};
+
+function Carte({ donnees, r }: { donnees: Donnees; r: Rando }) {
+  const jour = r.date ? new Date(`${r.date}T12:00:00`) : null;
+  const cejour = r.statut === 'préparée' && r.date === aujourdhui();
+  return (
+    <a class={`carte rando ${cejour ? 'cejour' : ''}`} href={`#/rando/${r.id}`}>
+      <span class="date" aria-hidden="true">
+        <b>{jour ? jour.getDate() : '?'}</b>
+        {jour?.toLocaleDateString('fr-FR', { month: 'short' })}
+      </span>
+      <span class="infos">
+        <span class="invisible">{dateLongue(r.date)}</span>
+        {cejour && <span>Aujourd’hui</span>}
+        <strong>{r.lieu}</strong>
+        <span>
+          {r.distance !== null && `${ecrireNombre(r.distance)} km · `}
+          {pluriel(nbPresents(r), r.statut === 'préparée' ? 'inscrit' : 'présent')}
+        </span>
+        <span>{nomGuide(donnees, r)}</span>
+      </span>
+    </a>
+  );
+}
+
+export function Accueil({ donnees, avis, quitter }: { donnees: Donnees; avis: string; quitter: () => void }) {
+  const prochaines = donnees.randos.filter((r) => r.statut === 'préparée').sort((a, b) => a.date.localeCompare(b.date));
+  return (
+    <>
+      <main>
+        <h1>Bonjour {donnees.guide.prenom}</h1>
+        <p role="status" class={avis ? 'avis' : ''}>
+          {avis}
+        </p>
+        <h2>Randos préparées</h2>
+        {prochaines.length === 0 && <p>Aucune rando préparée pour le moment.</p>}
+        {prochaines.map((r) => (
+          <Carte key={r.id} donnees={donnees} r={r} />
+        ))}
+        <h2>Dernières randos</h2>
+        {recentes(donnees.randos)
+          .slice(0, 3)
+          .map((r) => (
+            <Carte key={r.id} donnees={donnees} r={r} />
+          ))}
+        <nav class="raccourcis">
+          <a href="#/randos">Toutes les randos</a>
+          <a href="#/km">Kilomètres du club</a>
+        </nav>
+        <button class="lien" onClick={quitter}>
+          Se déconnecter
+        </button>
+      </main>
+      <footer class="actions">
+        <a class="bouton" href="#/nouvelle">
+          Nouvelle rando
+        </a>
+      </footer>
+    </>
+  );
+}
+
+export function Detail({ donnees, rando: r, appel, fini }: { donnees: Donnees; rando: Rando; appel: Appel; fini: Fini }) {
+  const [enCours, setEnCours] = useState(false);
+  const [erreur, setErreur] = useState('');
+  const l = listerPresents(r, (id) => {
+    const m = donnees.membres.find((x) => x.id === id);
+    return m ? nomComplet(m) : '';
+  });
+  const aVenir = r.statut === 'préparée';
+  const annuler = async () => {
+    if (!confirm(`Annuler la rando « ${r.lieu} » ?`)) return;
+    setEnCours(true);
+    try {
+      const x = await appel<{ rando: Rando }>('enregistrer_rando', { rando: { ...r, statut: 'annulée' } });
+      fini(x.rando, 'La rando est annulée.');
+    } catch (e) {
+      setErreur((e as ErreurApi).message);
+      setEnCours(false);
+    }
+  };
+  return (
+    <>
+      <main>
+        <p class="surtitre">{dateLongue(r.date)}</p>
+        <h1>{r.lieu}</h1>
+        <p>
+          Guide : <strong>{nomGuide(donnees, r)}</strong>
+        </p>
+        {r.distance !== null && (
+          <dl class="chiffres">
+            <div>
+              <dt>Distance</dt>
+              <dd>{ecrireNombre(r.distance)} km</dd>
+            </div>
+            {r.denivele !== null && (
+              <div>
+                <dt>Montée</dt>
+                <dd>{ecrireNombre(r.denivele)} m</dd>
+              </div>
+            )}
+          </dl>
+        )}
+        {r.commentaires && <p class="texte">{r.commentaires}</p>}
+        <a class="bouton urgence" href={`#/contacts/${r.id}`}>
+          Contacts d’urgence
+        </a>
+        <h2>{pluriel(nbPresents(r), aVenir ? 'inscrit' : 'présent')}</h2>
+        <ul class="groupe">
+          {l.presents.map((n) => (
+            <li key={n}>{n}</li>
+          ))}
+          {l.invites.map((n) => (
+            <li key={`i${n}`}>{n} (invité)</li>
+          ))}
+        </ul>
+        {erreur && <p class="avis" role="alert">{erreur}</p>}
+        {aVenir && (
+          <button class="lien" onClick={annuler} disabled={enCours}>
+            Annuler cette rando
+          </button>
+        )}
+      </main>
+      <footer class="actions">
+        {aVenir && (
+          <a class="bouton" href={`#/terminer/${r.id}`}>
+            Terminer la rando
+          </a>
+        )}
+        <a class="bouton secondaire" href={`#/modifier/${r.id}`}>
+          Modifier
+        </a>
+      </footer>
+    </>
+  );
+}
+
+function ChoixSaison({ donnees, valeur, changer }: { donnees: Donnees; valeur: string; changer: (s: string) => void }) {
+  const saisons = [...new Set(recentes(donnees.randos).filter((r) => r.date).map((r) => saisonDe(r.date, donnees.debutSaison)))];
+  return (
+    <>
+      <label for="saison">Période</label>
+      <select id="saison" value={valeur} onChange={(e) => changer(e.currentTarget.value)}>
+        <option value="">Depuis le début</option>
+        {saisons.map((s) => (
+          <option key={s} value={s}>
+            Saison {s}
+          </option>
+        ))}
+      </select>
+    </>
+  );
+}
+const filtrer = (d: Donnees, saison: string) =>
+  recentes(d.randos).filter((r) => !saison || (r.date && saisonDe(r.date, d.debutSaison) === saison));
+
+export function Toutes({ donnees }: { donnees: Donnees }) {
+  const [saison, setSaison] = useState('');
+  const randos = filtrer(donnees, saison);
+  return (
+    <main>
+      <h1>Toutes les randos</h1>
+      <ChoixSaison donnees={donnees} valeur={saison} changer={setSaison} />
+      <p>{pluriel(randos.length, 'rando')}</p>
+      {randos.map((r) => (
+        <Carte key={r.id} donnees={donnees} r={r} />
+      ))}
+    </main>
+  );
+}
+
+export function Kilometres({ donnees }: { donnees: Donnees }) {
+  const [saison, setSaison] = useState('');
+  const randos = filtrer(donnees, saison);
+  const presences = randos.flatMap((r) => r.presences.map((p) => ({ ...p, idRando: r.id })));
+  const km = kmParAdherent(randos, presences);
+  const lignes = donnees.membres
+    .map((m) => ({ m, km: km.get(m.id) ?? 0 }))
+    .filter((x) => x.km > 0)
+    .sort((a, b) => b.km - a.km || nomComplet(a.m).localeCompare(nomComplet(b.m), 'fr'));
+  const total = arrondi(randos.reduce((s, r) => s + (r.distance ?? 0), 0));
+  const montee = randos.reduce((s, r) => s + (r.denivele ?? 0), 0);
+  const lieux = new Map<string, number>();
+  for (const r of randos) lieux.set(r.lieu, (lieux.get(r.lieu) ?? 0) + 1);
+  const favori = [...lieux].sort((a, b) => b[1] - a[1])[0];
+  const moyenne = randos.length ? Math.round(randos.reduce((s, r) => s + nbPresents(r), 0) / randos.length) : 0;
+  return (
+    <main>
+      <h1>Kilomètres du club</h1>
+      <ChoixSaison donnees={donnees} valeur={saison} changer={setSaison} />
+      <dl class="chiffres">
+        <div>
+          <dt>Randos</dt>
+          <dd>{randos.length}</dd>
+        </div>
+        <div>
+          <dt>Km parcourus</dt>
+          <dd>{total.toLocaleString('fr-FR')}</dd>
+        </div>
+        <div>
+          <dt>Mètres de montée</dt>
+          <dd>{montee.toLocaleString('fr-FR')}</dd>
+        </div>
+        <div>
+          <dt>Présents en moyenne</dt>
+          <dd>{moyenne}</dd>
+        </div>
+      </dl>
+      {favori && favori[1] > 1 && (
+        <p>
+          Lieu le plus visité : <strong>{favori[0]}</strong> ({favori[1]} fois)
+        </p>
+      )}
+      <h2>Par adhérent</h2>
+      <ol class="groupe classement">
+        {lignes.map((x) => (
+          <li key={x.m.id}>
+            <span>{nomComplet(x.m)}</span>
+            <strong>{x.km.toLocaleString('fr-FR')} km</strong>
+          </li>
+        ))}
+      </ol>
+    </main>
+  );
+}

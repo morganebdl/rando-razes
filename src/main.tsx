@@ -1,0 +1,150 @@
+import { render } from 'preact';
+import { useCallback, useEffect, useState } from 'preact/hooks';
+import type { Accueil as Donnees, Rando } from '../shared/types';
+import { appeler, ErreurApi } from './api';
+import { Connexion } from './Connexion';
+import { Contacts } from './Contacts';
+import { Formulaire } from './Formulaire';
+import { Accueil, Detail, Kilometres, Toutes } from './Pages';
+import { garderSession, lireSession, toutEffacer, type Session } from './session';
+import '@fontsource-variable/figtree/index.css';
+import './style.css';
+
+function App() {
+  const [session, setSession] = useState<Session | null>(lireSession);
+  const [message, setMessage] = useState('');
+  const [demo, setDemo] = useState(import.meta.env.DEV);
+
+  const entrer = (s: Session) => {
+    garderSession(s);
+    setMessage('');
+    setSession(s);
+  };
+  const sortir = (texte = '') => {
+    toutEffacer();
+    setMessage(texte);
+    setSession(null);
+    location.hash = '';
+  };
+  // Sur l'ordinateur de développement : club fictif, sans code à saisir.
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    fetch('/api/demo', { method: 'POST' })
+      .then((r) => r.json())
+      .then((r) => entrer(r.data))
+      .finally(() => setDemo(false));
+  }, []);
+
+  if (demo) return <main>Ouverture de la démo…</main>;
+  return (
+    <>
+      {import.meta.env.DEV && <p class="demo">Démo : club fictif, aucun mail envoyé</p>}
+      {session ? <Site session={session} sortir={sortir} /> : <Connexion entrer={entrer} message={message} />}
+    </>
+  );
+}
+
+const lireChemin = () => location.hash.replace(/^#?\/?/, '').split('/');
+
+function Site({ session, sortir }: { session: Session; sortir: (texte?: string) => void }) {
+  const [donnees, setDonnees] = useState<Donnees | null>(null);
+  const [erreur, setErreur] = useState('');
+  const [chemin, setChemin] = useState(lireChemin);
+  const [avis, setAvis] = useState('');
+
+  const appel = useCallback(
+    async <T,>(action: string, corps: Record<string, unknown> = {}): Promise<T> => {
+      try {
+        return await appeler<T>(action, { ...corps, jeton: session.jeton });
+      } catch (e) {
+        if ((e as ErreurApi).code === 'session') sortir((e as ErreurApi).message);
+        throw e;
+      }
+    },
+    [session.jeton],
+  );
+  const charger = useCallback(async () => {
+    setErreur('');
+    try {
+      setDonnees(await appel<Donnees>('accueil'));
+    } catch (e) {
+      setErreur((e as ErreurApi).message);
+    }
+  }, [appel]);
+
+  useEffect(() => {
+    void charger();
+    const change = () => {
+      setChemin(lireChemin());
+      window.scrollTo(0, 0);
+    };
+    window.addEventListener('hashchange', change);
+    return () => window.removeEventListener('hashchange', change);
+  }, []);
+  useEffect(() => {
+    if (chemin[0]) return;
+    return () => setAvis('');
+  }, [chemin[0]]);
+
+  const [page = '', id = ''] = chemin;
+  const entete = (
+    <header class="entete">
+      {page ? (
+        <a class="retour" href="#/">
+          <span aria-hidden="true">←</span> Accueil
+        </a>
+      ) : (
+        <>
+          <img src="./logo-480.jpg" alt="" width="48" height="48" />
+          <span>Randonneurs du Razès</span>
+        </>
+      )}
+    </header>
+  );
+
+  if (!donnees) {
+    return (
+      <>
+        {entete}
+        <main>
+          <p role="status" class={erreur ? 'avis' : ''}>
+            {erreur || 'Chargement des randos…'}
+          </p>
+          {erreur && <button onClick={charger}>Réessayer</button>}
+        </main>
+      </>
+    );
+  }
+
+  const rando = donnees.randos.find((r) => r.id === id);
+  const enregistre = (r: Rando, texte: string) => {
+    setDonnees({ ...donnees, randos: [...donnees.randos.filter((x) => x.id !== r.id), r] });
+    setAvis(texte);
+    location.hash = '#/';
+  };
+  const quitter = async () => {
+    if (!confirm('Se déconnecter de ce téléphone ? Il faudra un nouveau code pour revenir.')) return;
+    await appeler('deconnexion', { jeton: session.jeton }).catch(() => undefined);
+    sortir();
+  };
+
+  let contenu;
+  if (page === 'nouvelle') contenu = <Formulaire key="nouvelle" donnees={donnees} appel={appel} fini={enregistre} />;
+  else if (page === 'modifier' && rando) contenu = <Formulaire key={id} donnees={donnees} rando={rando} appel={appel} fini={enregistre} />;
+  else if (page === 'terminer' && rando) {
+    contenu = <Formulaire key={`t${id}`} donnees={donnees} rando={rando} terminer appel={appel} fini={enregistre} />;
+  } else if (page === 'contacts' && rando) contenu = <Contacts key={id} rando={rando} appel={appel} />;
+  else if (page === 'rando' && rando) contenu = <Detail donnees={donnees} rando={rando} appel={appel} fini={enregistre} />;
+  else if (page === 'randos') contenu = <Toutes donnees={donnees} />;
+  else if (page === 'km') contenu = <Kilometres donnees={donnees} />;
+  else contenu = <Accueil donnees={donnees} avis={avis} quitter={quitter} />;
+
+  return (
+    <>
+      {entete}
+      {contenu}
+    </>
+  );
+}
+
+render(<App />, document.getElementById('app')!);

@@ -1,0 +1,19 @@
+# Données réelles et réglages privés : ne jamais publier
+legacy/
+.clasp.json
+.clasprc.json
+captures/
+exports/
+*.csv
+*.xlsx
+*.xls
+*.ods
+*.tsv
+.env
+.env.*
+.vscode/
+
+node_modules/
+dist/
+apps-script/dist/
+.DS_Store
