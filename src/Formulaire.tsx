@@ -234,9 +234,9 @@ export function Formulaire({ donnees, rando, appel, fini }: Props) {
             <input id="exterieur" value={guideExterieur} onInput={(e) => setGuideExterieur(e.currentTarget.value)} />
           </>
         )}
-        <span class="titre">Participants</span>
+        <span class="titre">Participants ({pluriel(total, 'sélectionné')})</span>
         <button type="button" class="secondaire" onClick={() => { setErreur(''); ouvrir('presents'); }}>
-          {pluriel(total, 'participant')} - cliquez pour en ajouter
+          Mettre à jour la liste
         </button>
         <label for="distance">Distance en km</label>
         <input id="distance" inputMode="decimal" autocomplete="off" placeholder="Exemple : 8,5" value={distance} onInput={(e) => setDistance(e.currentTarget.value)} />

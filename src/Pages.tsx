@@ -72,7 +72,7 @@ export function Accueil({ donnees, avis }: { donnees: Donnees; avis: string }) {
           <Carte key={r.id} donnees={donnees} r={r} />
         ))}
         <nav class="groupe raccourcis">
-          <a href="#/randos">Toutes les randos</a>
+          <a href="#/randos">Liste des randos</a>
           <a href="#/km" onClick={() => (dernieresStats = STATS_FERMEES)}>
             Statistiques
           </a>
@@ -198,7 +198,7 @@ let dernierFiltre = SANS_FILTRE;
 function Vues({ vue }: { vue: 'randos' | 'calendrier' }) {
   return (
     <>
-      <h1>Toutes les randos</h1>
+      <h1>Liste des randos</h1>
       <Segments
         titre="Affichage"
         options={[
