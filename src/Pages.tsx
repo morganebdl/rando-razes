@@ -1,5 +1,5 @@
-import { useState } from 'preact/hooks';
-import { bilanParMois, casesDuMois, decalerMois } from '../shared/calendrier';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { casesDuMois, decalerMois } from '../shared/calendrier';
 import { estMienne, peutModifier } from '../shared/droits';
 import { EXTERIEUR, filtrerRandos, SANS_FILTRE, type Filtre } from '../shared/filtre';
 import { arrondi, kmParAdherent } from '../shared/km';
@@ -7,10 +7,12 @@ import { listerPresents } from '../shared/mail';
 import { nomComplet } from '../shared/noms';
 import { ecrireNombre } from '../shared/nombres';
 import { saisonDe } from '../shared/saison';
+import { parCommune, randosDe } from '../shared/stats';
 import { DIFFICULTES, type Accueil as Donnees, type Rando } from '../shared/types';
 import type { ErreurApi } from './api';
 import type { Appel, Fini } from './Formulaire';
 import { Graphique } from './Graphique';
+import { Repli } from './Repli';
 import { Segments } from './Segments';
 import { aujourdhui, dateLongue, nbPresents, pluriel } from './outils';
 
@@ -71,7 +73,9 @@ export function Accueil({ donnees, avis }: { donnees: Donnees; avis: string }) {
         ))}
         <nav class="groupe raccourcis">
           <a href="#/randos">Toutes les randos</a>
-          <a href="#/km">Statistiques</a>
+          <a href="#/km" onClick={() => (dernieresStats = STATS_FERMEES)}>
+            Statistiques
+          </a>
         </nav>
       </main>
       <footer class="actions">
@@ -404,25 +408,58 @@ export function Calendrier({ donnees, mois: demande }: { donnees: Donnees; mois:
 }
 const nomCourt = (mois: string) => new Date(`${mois}-01T12:00:00`).toLocaleDateString('fr-FR', { month: 'long' });
 
+const STATS_FERMEES = { saison: '', adherents: false, communes: false, ligne: '' };
+/** Gardé en mémoire : on retrouve ce qu'on avait ouvert en revenant d'une rando. */
+let dernieresStats = STATS_FERMEES;
+
+function LignesRandos({ randos, titre }: { randos: Rando[]; titre: (r: Rando) => string }) {
+  return (
+    <ul class="lignes-randos">
+      {randos.map((r) => (
+        <li key={r.id}>
+          <a href={`#/rando/${r.id}`}>
+            <span>
+              {r.date ? new Date(`${r.date}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Sans date'}
+              <b>{titre(r)}</b>
+            </span>
+            <span>{ecrireNombre(r.distance ?? 0)} km</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function Kilometres({ donnees }: { donnees: Donnees }) {
-  const [saison, setSaison] = useState('');
-  const randos = filtrer(donnees, saison);
+  const [vue, setVue] = useState(dernieresStats);
+  const changer = (v: Partial<typeof STATS_FERMEES>) => {
+    dernieresStats = { ...vue, ...v };
+    setVue(dernieresStats);
+  };
+  const ouverte = useRef<HTMLLIElement>(null);
+  useEffect(() => ouverte.current?.scrollIntoView(), []);
+  const ligne = (cle: string) => ({
+    ouvert: vue.ligne === cle,
+    basculer: () => changer({ ligne: vue.ligne === cle ? '' : cle }),
+    classe: 'ligne',
+  });
+
+  const randos = filtrer(donnees, vue.saison);
   const presences = randos.flatMap((r) => r.presences.map((p) => ({ ...p, idRando: r.id })));
   const km = kmParAdherent(randos, presences);
-  const lignes = donnees.membres
+  const adherents = donnees.membres
     .map((m) => ({ m, km: km.get(m.id) ?? 0 }))
     .filter((x) => x.km > 0)
     .sort((a, b) => b.km - a.km || nomComplet(a.m).localeCompare(nomComplet(b.m), 'fr'));
+  const communes = parCommune(randos);
   const total = arrondi(randos.reduce((s, r) => s + (r.distance ?? 0), 0));
   const montee = randos.reduce((s, r) => s + (r.denivele ?? 0), 0);
-  const lieux = new Map<string, number>();
-  for (const r of randos) lieux.set(r.lieu, (lieux.get(r.lieu) ?? 0) + 1);
-  const favori = [...lieux].sort((a, b) => b[1] - a[1])[0];
   const moyenne = randos.length ? Math.round(randos.reduce((s, r) => s + nbPresents(r), 0) / randos.length) : 0;
   return (
     <main>
       <h1>Statistiques</h1>
-      <ChoixSaison donnees={donnees} valeur={saison} changer={setSaison} />
+      <Graphique randos={recentes(donnees.randos)} />
+      <ChoixSaison donnees={donnees} valeur={vue.saison} changer={(saison) => changer({ saison })} />
       <dl class="chiffres">
         <div>
           <dt>Randos</dt>
@@ -441,21 +478,57 @@ export function Kilometres({ donnees }: { donnees: Donnees }) {
           <dd>{moyenne}</dd>
         </div>
       </dl>
-      {favori && favori[1] > 1 && (
-        <p>
-          Commune la plus visitée : <strong>{favori[0]}</strong> ({favori[1]} fois)
-        </p>
-      )}
-      <Graphique bilans={bilanParMois(randos)} />
-      <h2>Par adhérent</h2>
-      <ol class="groupe classement">
-        {lignes.map((x) => (
-          <li key={x.m.id}>
-            <span>{nomComplet(x.m)}</span>
-            <strong>{x.km.toLocaleString('fr-FR')} km</strong>
-          </li>
-        ))}
-      </ol>
+      <section class="groupe repli">
+        <Repli
+          classe="tete"
+          titre="Par adhérent"
+          valeur={String(adherents.length)}
+          ouvert={vue.adherents}
+          basculer={() => changer({ adherents: !vue.adherents })}
+        >
+          <ol class="classement">
+            {adherents.map(({ m, km }) => {
+              const siennes = randosDe(randos, m.id);
+              const guidees = siennes.filter((r) => r.idGuide === m.id).length;
+              const l = ligne(`a ${m.id}`);
+              return (
+                <li key={m.id} ref={l.ouvert ? ouverte : undefined}>
+                  <Repli {...l} titre={nomComplet(m)} valeur={`${km.toLocaleString('fr-FR')} km`}>
+                    <p>
+                      {pluriel(siennes.length, 'rando')}
+                      {guidees > 0 && `, dont ${guidees} comme guide`}
+                    </p>
+                    <LignesRandos randos={siennes} titre={(r) => r.lieu} />
+                  </Repli>
+                </li>
+              );
+            })}
+          </ol>
+        </Repli>
+      </section>
+      <section class="groupe repli">
+        <Repli
+          classe="tete"
+          titre="Par commune"
+          valeur={String(communes.length)}
+          ouvert={vue.communes}
+          basculer={() => changer({ communes: !vue.communes })}
+        >
+          <ol class="classement">
+            {communes.map((c) => {
+              const l = ligne(`c ${c.cle}`);
+              return (
+                <li key={c.cle} ref={l.ouvert ? ouverte : undefined}>
+                  <Repli {...l} titre={c.nom} valeur={pluriel(c.randos.length, 'rando')}>
+                    <p>{arrondi(c.randos.reduce((s, r) => s + (r.distance ?? 0), 0)).toLocaleString('fr-FR')} km en tout</p>
+                    <LignesRandos randos={c.randos} titre={(r) => r.circuit || nomGuide(donnees, r)} />
+                  </Repli>
+                </li>
+              );
+            })}
+          </ol>
+        </Repli>
+      </section>
     </main>
   );
 }

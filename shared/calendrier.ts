@@ -21,17 +21,14 @@ export interface BilanMois {
   km: number;
 }
 
-/** Un bilan par mois, du premier au dernier mois de rando, mois sans rando compris. */
-export function bilanParMois(randos: { date: string; distance: number | null }[]): BilanMois[] {
-  const datees = randos.filter((r) => r.date);
-  const mois = datees.map((r) => r.date.slice(0, 7)).sort();
-  const bilans: BilanMois[] = [];
-  for (let m = mois[0]; m !== undefined && m <= mois[mois.length - 1]!; m = decalerMois(m, 1)) {
-    const siennes = datees.filter((r) => r.date.startsWith(m!));
+/** Les douze mois d'une année, mois sans rando compris. */
+export function bilanAnnee(randos: { date: string; distance: number | null }[], annee: number): BilanMois[] {
+  return Array.from({ length: 12 }, (_, i) => {
+    const mois = `${annee}-${String(i + 1).padStart(2, '0')}`;
+    const siennes = randos.filter((r) => r.date.startsWith(mois));
     const km = siennes.reduce((s, r) => s + (r.distance ?? 0), 0);
-    bilans.push({ mois: m, randos: siennes.length, km: Math.round(km * 100) / 100 });
-  }
-  return bilans;
+    return { mois, randos: siennes.length, km: Math.round(km * 100) / 100 };
+  });
 }
 
 /** Graduations rondes, de 0 jusqu'au maximum sans le dépasser : la plus haute barre remplit le graphique. */

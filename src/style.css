@@ -427,15 +427,10 @@ button:disabled {
   align-self: end;
   transform: translateY(50%);
 }
-.defilement {
-  flex: 1;
-  min-width: 0;
-  overflow-x: auto;
-}
 .barres {
   display: flex;
-  min-width: 100%;
-  width: max-content;
+  flex: 1;
+  min-width: 0;
   position: relative;
 }
 .reperes {
@@ -452,7 +447,7 @@ button:disabled {
   flex: 1;
   flex-direction: column;
   width: auto;
-  min-width: 1.5rem;
+  min-width: 0;
   margin: 0;
   padding: 0;
   font-weight: 500;
@@ -538,23 +533,88 @@ th:first-child {
 .groupe li {
   padding: 0.75rem 0;
 }
+.repli button {
+  justify-content: flex-start;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0.5rem 0;
+  font-weight: 500;
+  text-align: left;
+  color: var(--nuit);
+  background: none;
+  border-radius: 0;
+}
+.repli button:active {
+  transform: none;
+}
+.repli .tete {
+  font-size: 1.1875rem;
+  font-weight: 700;
+}
+.repli button strong {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.repli .tete strong {
+  color: var(--doux);
+}
+.repli svg {
+  flex: none;
+  color: var(--sapin);
+  transition: transform 0.15s;
+}
+.repli [aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.classement,
+.lignes-randos {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 .classement {
   counter-reset: rang;
 }
-.classement li {
-  counter-increment: rang;
-  display: flex;
-  gap: 0.75rem;
+.repli .classement li {
+  padding: 0;
+  scroll-margin-top: 1rem;
 }
-.classement li::before {
+.classement > li {
+  counter-increment: rang;
+  border-top: 1px solid var(--trait);
+}
+.ligne::before {
   content: counter(rang);
   flex: none;
-  width: 1.75rem;
+  width: 1.5rem;
   color: var(--doux);
 }
-.classement strong {
-  margin-left: auto;
+.classement p {
+  margin: 0 0 0.25rem;
+  padding-left: 2.25rem;
+  color: var(--doux);
+}
+.lignes-randos {
+  margin: 0 0 0.75rem 2.25rem;
+}
+.lignes-randos a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 48px;
+  padding: 0.375rem 0;
+  color: var(--doux);
+  text-decoration: none;
+  border-top: 1px solid var(--trait);
+}
+.lignes-randos a span:last-child {
   white-space: nowrap;
+}
+.lignes-randos b {
+  display: block;
+  font-weight: 600;
+  color: var(--sapin);
 }
 
 .raccourcis {

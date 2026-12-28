@@ -261,16 +261,12 @@ function ChoixPresents(p: {
 }) {
   const [recherche, setRecherche] = useState('');
   const [invite, setInvite] = useState('');
-  // Les habitués d'abord. L'ordre ne bouge pas pendant qu'on coche.
+  // Par prénom. La liste ne bouge pas pendant qu'on coche.
   const membres = useMemo(() => {
-    const venues = new Map<string, number>();
-    for (const r of p.donnees.randos) {
-      for (const x of r.presences) if (x.idAdherent) venues.set(x.idAdherent, (venues.get(x.idAdherent) ?? 0) + 1);
-    }
     const coches = new Set(p.presences.map((x) => x.idAdherent));
     return p.donnees.membres
       .filter((m) => (m.actif || coches.has(m.id)) && m.id !== p.idGuide)
-      .sort((a, b) => (venues.get(b.id) ?? 0) - (venues.get(a.id) ?? 0) || nomComplet(a).localeCompare(nomComplet(b), 'fr'));
+      .sort((a, b) => nomComplet(a).localeCompare(nomComplet(b), 'fr'));
   }, []);
   const guide = p.donnees.membres.find((m) => m.id === p.idGuide);
   const coches = new Set(p.presences.map((x) => x.idAdherent));

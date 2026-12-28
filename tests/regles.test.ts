@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { bilanParMois, casesDuMois, decalerMois, graduations } from '../shared/calendrier';
+import { bilanAnnee, casesDuMois, decalerMois, graduations } from '../shared/calendrier';
 import { estMienne } from '../shared/droits';
 import { EXTERIEUR, filtrerRandos, SANS_FILTRE } from '../shared/filtre';
 import { kmParAdherent } from '../shared/km';
 import { normaliser } from '../shared/noms';
 import { lireNombre } from '../shared/nombres';
+import { parCommune, randosDe } from '../shared/stats';
 import { estOui, indexColonnes, neutraliser } from '../shared/tableau';
 
 describe('nombres', () => {
@@ -65,12 +66,13 @@ describe('calendrier', () => {
 });
 
 describe('bilan par mois', () => {
-  it('additionne, garde les mois vides et change d’année', () => {
-    expect(bilanParMois([
-      { date: '2027-01-03', distance: 10.1 }, { date: '2026-11-05', distance: 5.2 }, { date: '2026-11-20', distance: 0.1 },
-      { date: '2026-11-21', distance: null }, { date: '', distance: 99 },
-    ])).toEqual([{ mois: '2026-11', randos: 3, km: 5.3 }, { mois: '2026-12', randos: 0, km: 0 }, { mois: '2027-01', randos: 1, km: 10.1 }]);
-    expect(bilanParMois([])).toEqual([]);
+  it('donne les douze mois d’une année, sans les autres années', () => {
+    const r = (date: string, distance: number | null) => ({ date, distance });
+    const b = bilanAnnee([r('2026-01-05', 10.1), r('2026-01-20', 5.2), r('2025-01-20', 50), r('2026-12-31', null), r('', 9)], 2026);
+    expect(b).toHaveLength(12);
+    expect(b[0]).toEqual({ mois: '2026-01', randos: 2, km: 15.3 });
+    expect(b[1]).toEqual({ mois: '2026-02', randos: 0, km: 0 });
+    expect(b[11]).toEqual({ mois: '2026-12', randos: 1, km: 0 });
   });
   it.each([
     [0, [0, 1]], [7.5, [0, 2, 4, 6]], [10, [0, 5, 10]], [41, [0, 10, 20, 30, 40]], [99, [0, 20, 40, 60, 80]],
@@ -85,6 +87,20 @@ it('« mes randos » : celles que je guide et mes brouillons pour d’autres', (
   expect(estMienne(r({ statut: 'préparée' }), moi)).toBe(true);
   expect(estMienne(r({}), moi)).toBe(false);
   expect(estMienne(r({ statut: 'préparée', saisiPar: 'Autre' }), moi)).toBe(false);
+});
+
+describe('statistiques', () => {
+  const r = (id: string, lieu: string, idGuide = '', ...ids: string[]) =>
+    ({ id, lieu, idGuide, presences: ids.map((idAdherent) => ({ idAdherent })) }) as never;
+  it('retrouve les randos d’un adhérent, présent ou guide, une seule fois', () => {
+    const randos = [r('1', 'x', 'a', 'a', 'b'), r('2', 'x', 'a'), r('3', 'x', 'b', 'c')];
+    expect(randosDe(randos, 'a').map((x) => x.id)).toEqual(['1', '2']);
+    expect(randosDe(randos, 'c').map((x) => x.id)).toEqual(['3']);
+  });
+  it('groupe les communes écrites autrement, les plus visitées d’abord', () => {
+    const c = parCommune([r('1', 'Bois'), r('2', 'Saint-Exemple'), r('3', 'saint exemple '), r('4', 'Aubois')]);
+    expect(c.map((x) => [x.nom, x.randos.length])).toEqual([['Saint-Exemple', 2], ['Aubois', 1], ['Bois', 1]]);
+  });
 });
 
 describe('filtre des randos', () => {
