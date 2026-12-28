@@ -50,6 +50,11 @@ describe('enregistrer une rando', () => {
     expect(f.avec('enregistrer_rando', { rando: exterieure }).ok).toBe(true);
     expect(f.avec('enregistrer_rando', { rando: { ...exterieure, distance: 9 } }).ok).toBe(true);
   });
+  it('accepte un brouillon futur, et une validation le jour même', () => {
+    const f = pret();
+    expect(f.avec('enregistrer_rando', { rando: { ...RANDO, statut: 'préparée', date: '2027-01-15', distance: null } }).ok).toBe(true);
+    expect(f.avec('enregistrer_rando', { rando: { ...RANDO, date: '2026-12-28' } }).data.mail).toBe('envoyé');
+  });
   it('n’envoie rien pour une rando préparée, ni si l’envoi est désactivé', () => {
     const f = pret();
     f.avec('enregistrer_rando', { rando: { ...RANDO, statut: 'préparée' } });
@@ -65,7 +70,7 @@ describe('enregistrer une rando', () => {
     expect(f.randos).toHaveLength(1);
   });
   it.each([
-    [{ date: '2026-02-31' }], [{ lieu: ' ' }], [{ idGuide: 'A999' }], [{ idGuide: '' }], [{ distance: null }], [{ distance: '8' }],
+    [{ date: '2026-02-31' }], [{ date: '2026-12-29' }], [{ lieu: ' ' }], [{ idGuide: 'A999' }], [{ idGuide: '' }], [{ distance: null }], [{ distance: '8' }],
     [{ distance: -1 }], [{ id: '=1' }], [{ statut: 'x' }], [{ presences: [{ idAdherent: 'A999' }] }],
   ])('refuse %o', (faux) => {
     const f = pret();

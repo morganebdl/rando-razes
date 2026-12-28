@@ -194,6 +194,10 @@ function lireRando(env: Env, brut: unknown, ancienne: Rando | undefined, guide: 
   if (!/^\d{4}-\d\d-\d\d$/.test(date) || Number.isNaN(jour.getTime()) || jour.toISOString().slice(0, 10) !== date) {
     throw refus('Indiquez la date de la rando.');
   }
+  // Deux heures d'avance sur l'heure universelle : jamais en retard sur l'heure française.
+  if (statut === 'terminée' && date > new Date(env.maintenant() + 2 * 3_600_000).toISOString().slice(0, 10)) {
+    throw refus('Cette rando n’a pas encore eu lieu : enregistrez-la en brouillon.');
+  }
   const lieu = texte(c.lieu);
   if (!lieu) throw refus('Indiquez le lieu de la rando.');
   const idGuide = texte(c.idGuide);

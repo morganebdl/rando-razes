@@ -12,16 +12,14 @@ export type Fini = (r: Rando, message: string) => void;
 interface Props {
   donnees: Accueil;
   rando?: Rando;
-  terminer?: boolean;
   appel: Appel;
   fini: Fini;
 }
 
 const EXTERIEUR = 'exterieur';
 
-export function Formulaire({ donnees, rando, terminer, appel, fini }: Props) {
+export function Formulaire({ donnees, rando, appel, fini }: Props) {
   const [id] = useState(() => rando?.id ?? nouvelId());
-  const [faite, setFaite] = useState(terminer || rando?.statut === 'terminée');
   const [date, setDate] = useState(rando?.date ?? aujourdhui());
   const [lieu, setLieu] = useState(rando?.lieu ?? '');
   const [idGuide, setIdGuide] = useState(rando ? rando.idGuide || EXTERIEUR : donnees.guide.id);
@@ -38,10 +36,11 @@ export function Formulaire({ donnees, rando, terminer, appel, fini }: Props) {
   useEffect(() => window.scrollTo(0, 0), [ecran]);
 
   const guides = donnees.membres.filter((m) => (m.estGuide && m.actif) || m.id === rando?.idGuide);
-  const lieux = [...new Set(donnees.randos.map((r) => r.lieu))].sort((a, b) => a.localeCompare(b, 'fr'));
-  const brouillon: Rando = {
+  const dejaValidee = rando?.statut === 'terminée';
+  const future = date > aujourdhui();
+  const saisie: Rando = {
     id,
-    statut: faite ? 'terminée' : 'préparée',
+    statut: 'terminée',
     date,
     lieu: lieu.trim(),
     distance: lireNombre(distance),
@@ -54,43 +53,44 @@ export function Formulaire({ donnees, rando, terminer, appel, fini }: Props) {
     mailEnvoyeLe: rando?.mailEnvoyeLe ?? '',
   };
 
-  const verifier = (): boolean => {
-    const b = brouillon;
+  const verifier = (valider: boolean): boolean => {
+    const b = saisie;
     const probleme = !b.date
       ? 'Indiquez la date.'
       : !b.lieu
         ? 'Indiquez le lieu.'
         : !b.idGuide && !b.guideExterieur
           ? 'Indiquez le nom du guide.'
-          : faite && !b.distance
+          : valider && future
+            ? 'Cette rando n’a pas encore eu lieu : enregistrez-la en saisie.'
+          : (valider && !b.distance) || (distance.trim() && b.distance === null)
             ? 'Indiquez la distance, avec des chiffres seulement. Par exemple : 8,5'
             : denivele.trim() && b.denivele === null
               ? 'Pour la montée, écrivez des chiffres seulement. Par exemple : 250'
               : '';
     setErreur(probleme);
     if (probleme) return false;
-    if (faite && b.distance! > 40 && !confirm(`${distance} km, c’est beaucoup. Est-ce bien la bonne distance ?`)) return false;
-    if (faite && (b.denivele ?? 0) > 2000 && !confirm(`${denivele} m de montée, c’est beaucoup. Est-ce bien le bon chiffre ?`)) return false;
-    if (faite && b.date > aujourdhui() && !confirm('Cette date n’est pas encore passée. La rando est-elle vraiment terminée ?')) return false;
+    if ((b.distance ?? 0) > 40 && !confirm(`${distance} km, c’est beaucoup. Est-ce bien la bonne distance ?`)) return false;
+    if ((b.denivele ?? 0) > 2000 && !confirm(`${denivele} m de montée, c’est beaucoup. Est-ce bien le bon chiffre ?`)) return false;
     const double = donnees.randos.find(
       (r) => r.id !== id && r.statut !== 'annulée' && r.date === b.date && r.idGuide === b.idGuide && r.guideExterieur === b.guideExterieur,
     );
     return !double || confirm(`Une rando existe déjà ce jour-là avec ce guide : « ${double.lieu} ». Continuer quand même ?`);
   };
 
-  const enregistrer = async () => {
+  const enregistrer = async (statut: 'préparée' | 'terminée') => {
     setEnCours(true);
     setErreur('');
     try {
       const r = await appel<{ rando: Rando; mail: EtatMail; message: string }>('enregistrer_rando', {
-        rando: brouillon,
+        rando: { ...saisie, statut },
         renvoyerMail: renvoyer,
       });
       const messages: Record<EtatMail, string> = {
         envoyé: 'La rando est enregistrée et le mail est envoyé.',
         désactivé: 'La rando est enregistrée. L’envoi des mails est coupé dans les réglages du club.',
         échec: `La rando est enregistrée, mais le mail n’est pas parti. ${r.message}`,
-        'non demandé': 'La rando est enregistrée.',
+        'non demandé': statut === 'préparée' ? 'Le brouillon est enregistré.' : 'La rando est enregistrée.',
       };
       fini(r.rando, messages[r.mail]);
     } catch (e) {
@@ -103,8 +103,7 @@ export function Formulaire({ donnees, rando, terminer, appel, fini }: Props) {
     return (
       <ChoixPresents
         donnees={donnees}
-        faite={faite}
-        idGuide={brouillon.idGuide}
+        idGuide={saisie.idGuide}
         presences={presences}
         changer={setPresences}
         fermer={() => setEcran('saisie')}
@@ -117,10 +116,10 @@ export function Formulaire({ donnees, rando, terminer, appel, fini }: Props) {
       {erreur}
     </p>
   );
-  const total = nbPresents(brouillon);
+  const total = nbPresents(saisie);
 
   if (ecran === 'resume') {
-    const l = listerPresents(brouillon, (x) => {
+    const l = listerPresents(saisie, (x) => {
       const m = donnees.membres.find((y) => y.id === x);
       return m ? nomComplet(m) : '';
     });
@@ -130,17 +129,17 @@ export function Formulaire({ donnees, rando, terminer, appel, fini }: Props) {
         <main>
           <h1>Tout est juste ?</h1>
           <p>
-            <strong>{brouillon.lieu}</strong>
+            <strong>{saisie.lieu}</strong>
             <br />
             {dateLongue(date)}
             <br />
             Guide : {l.guide}
           </p>
           <p>
-            {ecrireNombre(brouillon.distance ?? 0)} km
-            {brouillon.denivele !== null && `, ${ecrireNombre(brouillon.denivele)} m de montée`}
+            {ecrireNombre(saisie.distance ?? 0)} km
+            {saisie.denivele !== null && `, ${ecrireNombre(saisie.denivele)} m de montée`}
           </p>
-          {brouillon.commentaires && <p class="texte">{brouillon.commentaires}</p>}
+          {saisie.commentaires && <p class="texte">{saisie.commentaires}</p>}
           <h2>{pluriel(total, 'présent')}</h2>
           <p>{[...l.presents, ...l.invites.map((n) => `${n} (invité)`)].join(', ')}</p>
           {dejaEnvoye && (
@@ -152,7 +151,7 @@ export function Formulaire({ donnees, rando, terminer, appel, fini }: Props) {
         </main>
         <footer class="actions">
           {alerte}
-          <button onClick={enregistrer} disabled={enCours}>
+          <button onClick={() => enregistrer('terminée')} disabled={enCours}>
             {enCours ? 'Enregistrement…' : dejaEnvoye && !renvoyer ? 'Enregistrer' : 'Valider et envoyer le mail'}
           </button>
           <button class="secondaire" onClick={() => setEcran('saisie')} disabled={enCours}>
@@ -170,35 +169,15 @@ export function Formulaire({ donnees, rando, terminer, appel, fini }: Props) {
       onInput={() => setErreur('')}
       onSubmit={(e) => {
         e.preventDefault();
-        if (enCours || !verifier()) return;
-        if (faite) setEcran('resume');
-        else void enregistrer();
+        if (!enCours && verifier(true)) setEcran('resume');
       }}
     >
       <main>
-        <h1>{terminer ? 'Terminer la rando' : rando ? 'Modifier la rando' : 'Nouvelle rando'}</h1>
-        {!rando && (
-          <fieldset class="deux">
-            <legend>Cette rando est</legend>
-            <label>
-              <input type="radio" name="etat" checked={!faite} onChange={() => setFaite(false)} />
-              <span>À venir</span>
-            </label>
-            <label>
-              <input type="radio" name="etat" checked={faite} onChange={() => setFaite(true)} />
-              <span>Déjà faite</span>
-            </label>
-          </fieldset>
-        )}
+        <h1>{!rando ? 'Nouvelle rando' : dejaValidee ? 'Modifier la rando' : 'Compléter la rando'}</h1>
         <label for="date">Date</label>
         <input id="date" type="date" value={date} onInput={(e) => setDate(e.currentTarget.value)} />
         <label for="lieu">Lieu</label>
-        <input id="lieu" list="lieux" autocomplete="off" value={lieu} onInput={(e) => setLieu(e.currentTarget.value)} />
-        <datalist id="lieux">
-          {lieux.map((l) => (
-            <option key={l} value={l} />
-          ))}
-        </datalist>
+        <input id="lieu" autocomplete="off" value={lieu} onInput={(e) => setLieu(e.currentTarget.value)} />
         <label for="guide">Guide</label>
         <select id="guide" value={idGuide} onChange={(e) => setIdGuide(e.currentTarget.value)}>
           {guides.map((g) => (
@@ -214,24 +193,36 @@ export function Formulaire({ donnees, rando, terminer, appel, fini }: Props) {
             <input id="exterieur" value={guideExterieur} onInput={(e) => setGuideExterieur(e.currentTarget.value)} />
           </>
         )}
-        <span class="titre">{faite ? 'Présents' : 'Participants (facultatif)'}</span>
+        <span class="titre">Participants</span>
         <button type="button" class="secondaire" onClick={() => { setErreur(''); setEcran('presents'); }}>
-          {pluriel(total, faite ? 'présent' : 'inscrit')}, guide compris : {faite ? 'vérifier' : 'choisir'}
+          {pluriel(total, 'participant')}, guide compris : choisir
         </button>
-        {faite && (
-          <>
-            <label for="distance">Distance en km</label>
-            <input id="distance" inputMode="decimal" autocomplete="off" placeholder="Exemple : 8,5" value={distance} onInput={(e) => setDistance(e.currentTarget.value)} />
-            <label for="denivele">Montée en mètres (D+)</label>
-            <input id="denivele" inputMode="decimal" autocomplete="off" placeholder="Exemple : 250" value={denivele} onInput={(e) => setDenivele(e.currentTarget.value)} />
-          </>
-        )}
+        <label for="distance">Distance en km</label>
+        <input id="distance" inputMode="decimal" autocomplete="off" placeholder="Exemple : 8,5" value={distance} onInput={(e) => setDistance(e.currentTarget.value)} />
+        <label for="denivele">Montée en mètres (D+)</label>
+        <input id="denivele" inputMode="decimal" autocomplete="off" placeholder="Exemple : 250" value={denivele} onInput={(e) => setDenivele(e.currentTarget.value)} />
         <label for="commentaires">Commentaires (facultatif)</label>
         <textarea id="commentaires" rows={3} value={commentaires} onInput={(e) => setCommentaires(e.currentTarget.value)} />
       </main>
       <footer class="actions">
         {alerte}
-        <button disabled={enCours}>{enCours ? 'Enregistrement…' : faite ? 'Continuer' : 'Enregistrer la préparation'}</button>
+        <button disabled={enCours || future}>
+          {future
+            ? `Validation possible le ${new Date(`${date}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}`
+            : dejaValidee
+              ? 'Continuer'
+              : 'Valider la rando'}
+        </button>
+        {!dejaValidee && (
+          <button
+            type="button"
+            class={future ? '' : 'secondaire'}
+            disabled={enCours}
+            onClick={() => verifier(false) && void enregistrer('préparée')}
+          >
+            {enCours ? 'Enregistrement…' : 'Enregistrer en brouillon'}
+          </button>
+        )}
       </footer>
     </form>
   );
@@ -239,7 +230,6 @@ export function Formulaire({ donnees, rando, terminer, appel, fini }: Props) {
 
 function ChoixPresents(p: {
   donnees: Accueil;
-  faite: boolean;
   idGuide: string;
   presences: Presence[];
   changer: (f: (l: Presence[]) => Presence[]) => void;
@@ -263,7 +253,7 @@ function ChoixPresents(p: {
   const invites = p.presences.filter((x) => !x.idAdherent);
   const mots = normaliser(recherche).split(' ');
   const visibles = membres.filter((m) => mots.every((mot) => normaliser(nomComplet(m)).includes(mot)));
-  const nb = p.presences.filter((x) => x.idAdherent !== p.idGuide || !x.idAdherent).length + (p.idGuide ? 1 : 0);
+  const total = p.presences.filter((x) => x.idAdherent !== p.idGuide || !x.idAdherent).length + (p.idGuide ? 1 : 0);
 
   const basculer = (m: Membre) =>
     p.changer((l) =>
@@ -282,7 +272,11 @@ function ChoixPresents(p: {
   return (
     <>
       <main>
-        <h1>{p.faite ? 'Qui était là ?' : 'Qui vient ?'}</h1>
+        <h1>Qui participe ?</h1>
+        <p class="compteur" role="status">
+          <strong>{pluriel(total, 'participant')}</strong>
+          {invites.length > 0 && `, dont ${pluriel(invites.length, 'invité')}`}
+        </p>
         <label for="recherche">Chercher un nom</label>
         <input id="recherche" type="search" autocomplete="off" value={recherche} onInput={(e) => setRecherche(e.currentTarget.value)} />
         {guide && !recherche && <p>{nomComplet(guide)}, guide, est déjà compté.</p>}
@@ -313,7 +307,7 @@ function ChoixPresents(p: {
           type="button"
           onClick={p.fermer}
         >
-          Valider : {pluriel(nb, p.faite ? 'présent' : 'inscrit')}
+          C’est bon, garder cette liste
         </button>
       </footer>
     </>

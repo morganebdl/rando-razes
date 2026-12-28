@@ -13,6 +13,11 @@
   --ombre: 0 1px 2px rgb(13 26 33 / 0.06), 0 4px 16px rgb(13 26 33 / 0.06);
   --rayon: 1.125rem;
 }
+/* Règle la taille de tout le site. En %, pour respecter le réglage de texte du téléphone. */
+html {
+  font-size: 90%;
+  -webkit-text-size-adjust: 100%;
+}
 * {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
@@ -105,7 +110,7 @@ img {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  min-height: 3rem;
+  min-height: 48px;
   padding: 0 1.125rem;
   color: var(--sapin);
   text-decoration: none;
@@ -306,6 +311,217 @@ button:disabled {
   color: var(--sapin);
 }
 
+/* Calendrier : jour plein = rando faite, jour entouré = brouillon. */
+.calendrier {
+  margin-bottom: 1.25rem;
+  padding: 1rem 0.5rem 0.5rem;
+  background: #fff;
+  border-radius: var(--rayon);
+  box-shadow: var(--ombre);
+}
+.calendrier h2 {
+  margin: 0 0 0.5rem;
+  text-align: center;
+}
+.semaine {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+}
+.semaine > * {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 48px;
+  margin: 0;
+  padding: 0;
+  color: var(--doux);
+  border: 3px solid #fff;
+  border-radius: 1rem;
+}
+.semaine[aria-hidden] > * {
+  min-height: 2rem;
+  font-size: 1.125rem;
+}
+.semaine button {
+  color: #fff;
+  background: var(--sapin);
+}
+.semaine .brouillon {
+  color: var(--sapin);
+  background: var(--sapin-clair);
+}
+.semaine .maintenant {
+  font-weight: 750;
+  color: var(--nuit);
+  background: var(--creme-fonce);
+}
+.semaine button.maintenant {
+  color: #fff;
+  background: var(--sapin);
+}
+.semaine button.maintenant.brouillon {
+  color: var(--sapin);
+  background: var(--sapin-clair);
+}
+.semaine [aria-pressed='true'] {
+  outline: 3px solid var(--cuir);
+  outline-offset: -2px;
+}
+/* Un point par rando quand il y en a plusieurs le même jour. */
+.points {
+  position: absolute;
+  bottom: 0.25rem;
+  display: flex;
+  gap: 0.1875rem;
+}
+.points i {
+  width: 0.3125rem;
+  height: 0.3125rem;
+  background: currentColor;
+  border-radius: 50%;
+}
+.mois {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+.mois button {
+  gap: 0.5rem;
+  margin: 0;
+}
+
+/* Km par mois */
+.graphique {
+  margin: 1.25rem 0;
+  padding: 1rem;
+  background: #fff;
+  border-radius: var(--rayon);
+  box-shadow: var(--ombre);
+}
+.graphique h2 {
+  margin: 0;
+}
+.graphique p {
+  margin: 0;
+  color: var(--doux);
+}
+.cadre {
+  --hauteur: 11rem;
+  position: relative;
+  display: flex;
+  gap: 0.5rem;
+  /* Place pour la bulle au-dessus de la plus haute barre. */
+  padding-top: 5.5rem;
+}
+.axe {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: var(--hauteur);
+  font-size: 1.125rem;
+  line-height: 1;
+  text-align: right;
+  color: var(--doux);
+}
+.axe span:first-child {
+  margin-top: -0.5rem;
+}
+.axe span:last-child {
+  margin-bottom: -0.5rem;
+}
+.defilement {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+}
+.barres {
+  display: flex;
+  min-width: 100%;
+  width: max-content;
+  background: linear-gradient(var(--trait), var(--trait)) 0 0 / 100% 1px no-repeat,
+    linear-gradient(var(--trait), var(--trait)) 0 calc(var(--hauteur) / 2) / 100% 1px no-repeat;
+}
+.barres button {
+  flex: 1;
+  flex-direction: column;
+  width: auto;
+  min-width: 1.5rem;
+  margin: 0;
+  padding: 0;
+  font-weight: 500;
+  color: var(--doux);
+  background: none;
+  border-radius: 0.25rem;
+}
+.barres button:active {
+  transform: none;
+}
+.barres [aria-pressed='true'] {
+  font-weight: 750;
+  color: var(--nuit);
+}
+.colonne {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: var(--hauteur);
+  margin-bottom: 0.25rem;
+  border-bottom: 1px solid var(--bord);
+}
+.colonne i {
+  width: calc(100% - 0.5rem);
+  max-width: 1.5rem;
+  background: var(--sapin);
+  border-radius: 4px 4px 0 0;
+}
+.choix button:not([aria-pressed='true']) i {
+  background: #8fae9a;
+}
+.bulle {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.375rem 0.875rem;
+  line-height: 1.3;
+  white-space: nowrap;
+  color: #fff;
+  background: var(--nuit);
+  border-radius: 0.75rem;
+  pointer-events: none;
+}
+.bulle strong {
+  font-size: 1.3125rem;
+}
+summary {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  color: var(--doux);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+th,
+td {
+  padding: 0.375rem 0;
+  font-weight: 500;
+  text-align: right;
+  border-bottom: 1px solid var(--trait);
+}
+th:first-child {
+  text-align: left;
+}
+
 /* Listes groupées */
 .groupe {
   margin: 0 0 1rem;
@@ -339,7 +555,6 @@ button:disabled {
 
 /* Saisie */
 label,
-legend,
 .titre {
   display: block;
   padding: 0;
@@ -374,11 +589,6 @@ select:focus,
 textarea:focus {
   outline: 3px solid var(--sapin);
   outline-offset: -1px;
-}
-fieldset {
-  margin: 0 0 1.125rem;
-  padding: 0;
-  border: 0;
 }
 input[type='checkbox'],
 input[type='radio'] {
@@ -419,44 +629,16 @@ main > .case {
   border-radius: var(--rayon);
   box-shadow: var(--ombre);
 }
-/* Deux choix côte à côte, celui retenu est plein. */
-.deux {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.25rem;
-  padding: 0.25rem;
-  background: #ece5d4;
-  border-radius: var(--rayon);
-}
-.deux legend {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-.deux label {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 3.25rem;
-  margin: 0;
-  border-radius: 0.875rem;
-}
-.deux input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-}
-.deux label:has(:checked) {
+/* Reste visible en haut pendant qu'on coche. */
+.compteur {
+  position: sticky;
+  top: 0.5rem;
+  z-index: 1;
+  padding: 0.75rem 1rem;
   color: #fff;
   background: var(--sapin);
-}
-.deux label:has(:focus-visible) {
-  outline: 3px solid var(--cuir);
+  border-radius: var(--rayon);
+  box-shadow: var(--ombre);
 }
 
 .connexion {

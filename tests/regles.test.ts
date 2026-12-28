@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { bilanParMois, casesDuMois, decalerMois, hautAxe } from '../shared/calendrier';
 import { kmParAdherent } from '../shared/km';
 import { cleNom, normaliser, rapprocher } from '../shared/noms';
 import { lireDeniveleAncien, lireDistanceAncienne, lireNombre } from '../shared/nombres';
@@ -78,4 +79,27 @@ describe('Sheet', () => {
     expect([true, 'Oui', 'x', 'TRUE'].every(estOui)).toBe(true);
     expect([false, '', 'non', null].some(estOui)).toBe(false);
   });
+});
+
+describe('calendrier', () => {
+  it.each([['2026-12', 1, 31], ['2026-06', 0, 30], ['2026-02', 6, 28], ['2028-02', 1, 29]])('%s commence au bon jour', (mois, vides, nb) => {
+    const c = casesDuMois(mois);
+    expect(c.filter((x) => x === null)).toHaveLength(vides);
+    expect(c.slice(vides)).toHaveLength(nb);
+    expect(c.at(-1)).toBe(`${mois}-${nb}`);
+  });
+  it('change d’année', () => {
+    expect([decalerMois('2026-12', 1), decalerMois('2026-01', -1)]).toEqual(['2027-01', '2025-12']);
+  });
+});
+
+describe('bilan par mois', () => {
+  it('additionne, garde les mois vides et change d’année', () => {
+    expect(bilanParMois([
+      { date: '2027-01-03', distance: 10.1 }, { date: '2026-11-05', distance: 5.2 }, { date: '2026-11-20', distance: 0.1 },
+      { date: '2026-11-21', distance: null }, { date: '', distance: 99 },
+    ])).toEqual([{ mois: '2026-11', randos: 3, km: 5.3 }, { mois: '2026-12', randos: 0, km: 0 }, { mois: '2027-01', randos: 1, km: 10.1 }]);
+    expect(bilanParMois([])).toEqual([]);
+  });
+  it.each([[0, 1], [7.5, 8], [10, 10], [41, 60], [99, 100], [123, 200]])('axe pour %s', (max, haut) => expect(hautAxe(max)).toBe(haut));
 });

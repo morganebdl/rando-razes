@@ -6,7 +6,7 @@ import { appeler, ErreurApi } from './api';
 import { Connexion } from './Connexion';
 import { Contacts } from './Contacts';
 import { Formulaire } from './Formulaire';
-import { Accueil, Detail, Kilometres, Toutes } from './Pages';
+import { Accueil, Calendrier, Detail, Kilometres } from './Pages';
 import { garderSession, lireSession, toutEffacer, type Session } from './session';
 import '@fontsource-variable/figtree/index.css';
 import './style.css';
@@ -133,11 +133,9 @@ function Site({ session, sortir }: { session: Session; sortir: (texte?: string) 
   let contenu;
   if (page === 'nouvelle') contenu = <Formulaire key="nouvelle" donnees={donnees} appel={appel} fini={enregistre} />;
   else if (page === 'modifier' && rando && modifiable) contenu = <Formulaire key={id} donnees={donnees} rando={rando} appel={appel} fini={enregistre} />;
-  else if (page === 'terminer' && rando && modifiable) {
-    contenu = <Formulaire key={`t${id}`} donnees={donnees} rando={rando} terminer appel={appel} fini={enregistre} />;
-  } else if (page === 'contacts' && rando) contenu = <Contacts key={id} rando={rando} appel={appel} />;
+  else if (page === 'contacts' && rando) contenu = <Contacts key={id} rando={rando} appel={appel} />;
   else if (page === 'rando' && rando) contenu = <Detail donnees={donnees} rando={rando} appel={appel} fini={enregistre} />;
-  else if (page === 'randos') contenu = <Toutes donnees={donnees} />;
+  else if (page === 'randos') contenu = <Calendrier donnees={donnees} mois={id} />;
   else if (page === 'km') contenu = <Kilometres donnees={donnees} />;
   else contenu = <Accueil donnees={donnees} avis={avis} quitter={quitter} />;
 
