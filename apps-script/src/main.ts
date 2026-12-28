@@ -1,7 +1,7 @@
 /** Points d'entrée Apps Script : application web et menu « Rando ». */
 import { nomComplet } from '../../shared/noms';
 import { traiter, type Env, type Reponse } from './api';
-import { adherentsACopier, copierAdherents, ecrireRapport, ONGLET_KM, ONGLET_RAPPORT } from './reprise-sheet';
+import { adherentsACopier, copierAdherents, ecrireRapport, ecrireReprise, ONGLET_KM, ONGLET_RAPPORT, preparerReprise } from './reprise-sheet';
 import { creerOnglets, ecrireRando, journal, lireAdherents, lireParametres, lireRandos } from './sheet';
 
 const NOM_CLUB = 'Les Randonneurs du Razès et du Limouxin';
@@ -35,11 +35,7 @@ function environnement(): Env {
 const enJson = (r: Reponse) =>
   ContentService.createTextOutput(JSON.stringify(r)).setMimeType(ContentService.MimeType.JSON);
 
-/** Durée minimale d'une demande de code : elle ne doit pas trahir si l'adresse est connue. */
-const DUREE_DEMANDE = 4000;
-
 export function doPost(e: GoogleAppsScript.Events.DoPost) {
-  const debut = Date.now();
   const brut = e?.postData?.contents ?? '';
   const verrou = LockService.getScriptLock();
   if (!verrou.tryLock(20_000)) {
@@ -52,7 +48,6 @@ export function doPost(e: GoogleAppsScript.Events.DoPost) {
   } finally {
     verrou.releaseLock();
   }
-  if (brut.includes('demander_code')) Utilities.sleep(Math.max(0, DUREE_DEMANDE - (Date.now() - debut)));
   return enJson(reponse);
 }
 
@@ -68,6 +63,7 @@ export function onOpen() {
     .addItem('Installation 1 : créer les nouveaux onglets', 'menuCreerOnglets')
     .addItem('Installation 2 : copier les adhérents', 'menuCopierAdherents')
     .addItem('Installation 3 : rapport de reprise (à blanc)', 'menuRapport')
+    .addItem('Installation 4 : reprendre les anciennes randos', 'menuReprise')
     .addToUi();
 }
 
@@ -124,6 +120,28 @@ export function menuRapport() {
         `${r.aVerifier} cas attendent votre décision dans « ${ONGLET_RAPPORT} » (${r.decides} déjà décidés).\n` +
         `${r.ecarts} adhérents ont un écart de km, expliqué dans « ${ONGLET_KM} ».\n\n` +
         'Dans la colonne « Votre décision », écrivez « ok » pour accepter la proposition, ou la bonne valeur. Puis relancez ce rapport.',
+    );
+  });
+}
+
+export function menuReprise() {
+  const titre = 'Reprendre les anciennes randos';
+  proteger(titre, () => {
+    const { randos, invites } = preparerReprise();
+    const ui = SpreadsheetApp.getUi();
+    const reponse = ui.alert(
+      titre,
+      `${randos.length} randos vont être copiées dans « Randos » et « Présences ». Les anciens onglets ne changent pas.\n\n` +
+        `Les noms mal écrits sont rattachés à l’adhérent le plus proche. Ceux qui restent incertains sont notés comme invités ` +
+        `(${invites} invités en tout, sans km) : vous pourrez les corriger rando par rando.\n\nContinuer ?`,
+      ui.ButtonSet.YES_NO,
+    );
+    if (reponse !== ui.Button.YES) return;
+    const { ecrites, gardees } = ecrireReprise(randos);
+    dire(
+      titre,
+      `C’est fait : ${ecrites.length} randos et ${ecrites.reduce((n, r) => n + r.presences.length, 0)} présences copiées.` +
+        (gardees ? `\n${gardees} randos déjà modifiées sur le site n’ont pas été touchées.` : ''),
     );
   });
 }

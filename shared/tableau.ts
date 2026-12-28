@@ -20,7 +20,8 @@ export function indexColonnes(entetes: unknown[], voulues: string[], onglet: str
   if (manquantes.length > 0) {
     throw new ErreurClaire(
       `Dans l’onglet « ${onglet} », il manque ${manquantes.length > 1 ? 'les colonnes' : 'la colonne'} ${manquantes.join(', ')}. ` +
-        'Vérifiez que l’en-tête n’a pas été renommé ou supprimé.',
+        'Vérifiez que l’en-tête n’a pas été renommé ou supprimé.\n\n' +
+        `En-têtes trouvés : ${entetes.map((e) => String(e ?? '').trim()).filter(Boolean).join(' | ')}`,
       'colonne',
     );
   }

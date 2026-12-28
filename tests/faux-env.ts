@@ -11,7 +11,7 @@ export const FICTIFS: Adherent[] = [
   { id: 'A003', prenom: 'Zoé', nom: 'Belcaillou', mail: 'couple@exemple.fr', estGuide: true, actif: true },
   { id: 'A004', prenom: 'Gaston', nom: 'Ravinel', mail: 'gaston@exemple.fr', estGuide: false, actif: true },
   { id: 'A005', prenom: 'Lucette', nom: 'Montclair', mail: 'lucette@exemple.fr', estGuide: true, actif: false },
-].map((a) => ({ ...a, licence: true, urgenceNom: 'Proche Fictif', urgenceLien: 'Ami', urgenceTel: '06 39 98 00 01' }));
+].map((a) => ({ ...a, urgenceNom: 'Proche Fictif', urgenceLien: 'Ami', urgenceTel: '06 39 98 00 01' }));
 
 export function fauxEnv(adherents: Adherent[] = FICTIFS.map((a) => ({ ...a })), randos: Rando[] = []) {
   const parametres = new Map(PARAMETRES.map(([cle, valeur]) => [normaliser(cle), valeur]));

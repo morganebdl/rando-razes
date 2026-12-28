@@ -13,8 +13,7 @@ const RANDO = {
 function pret() {
   const f = fauxEnv();
   const appel = (c: object) => traiter(f.env, JSON.stringify(c));
-  appel({ action: 'demander_code', mail: 'odile@exemple.fr' });
-  const v = appel({ action: 'verifier_code', mail: 'odile@exemple.fr', code: f.mails.pop()!.objet.slice(0, 6) });
+  const v = appel({ action: 'connexion', mail: 'odile@exemple.fr' });
   const jeton = (v.data as { jeton: string }).jeton;
   return { ...f, avec: (action: string, c: object = {}) => appel({ action, jeton, ...c }) as { ok: boolean; data: any; error: any } };
 }
@@ -35,6 +34,21 @@ describe('enregistrer une rando', () => {
     f.avec('enregistrer_rando', { rando: RANDO });
     f.avec('enregistrer_rando', { rando: { ...RANDO, distance: 9 }, renvoyerMail: true });
     expect(f.mails[1]!.objet).toBe('Correction : Rapport de rando du 20/12/2026');
+  });
+  it('refuse de modifier la rando d’un autre guide, sauf si on l’a saisie', () => {
+    const f = pret();
+    const autre = { ...RANDO, id: 'rando-0002', idGuide: 'A002', saisiPar: 'Firmin Belcaillou', mailEnvoyeLe: 'x', distance: 5 } as never;
+    f.randos.push(autre);
+    for (const statut of ['terminée', 'annulée']) {
+      const r = f.avec('enregistrer_rando', { rando: { ...RANDO, id: 'rando-0002', statut, saisiPar: 'Odile Sapinette' }, renvoyerMail: true });
+      expect(r).toMatchObject({ ok: false, error: { code: 'interdit' } });
+    }
+    expect(f.randos).toEqual([autre]);
+    expect(f.mails).toHaveLength(0);
+
+    const exterieure = { ...RANDO, idGuide: '', guideExterieur: 'Guide Voisin' };
+    expect(f.avec('enregistrer_rando', { rando: exterieure }).ok).toBe(true);
+    expect(f.avec('enregistrer_rando', { rando: { ...exterieure, distance: 9 } }).ok).toBe(true);
   });
   it('n’envoie rien pour une rando préparée, ni si l’envoi est désactivé', () => {
     const f = pret();

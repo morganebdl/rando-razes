@@ -28,7 +28,6 @@ export interface Membre {
   id: string;
   prenom: string;
   nom: string;
-  licence: boolean;
   estGuide: boolean;
   actif: boolean;
 }

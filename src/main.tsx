@@ -1,5 +1,6 @@
 import { render } from 'preact';
 import { useCallback, useEffect, useState } from 'preact/hooks';
+import { peutModifier } from '../shared/droits';
 import type { Accueil as Donnees, Rando } from '../shared/types';
 import { appeler, ErreurApi } from './api';
 import { Connexion } from './Connexion';
@@ -26,7 +27,7 @@ function App() {
     setSession(null);
     location.hash = '';
   };
-  // Sur l'ordinateur de développement : club fictif, sans code à saisir.
+  // Sur l'ordinateur de développement : club fictif, connexion automatique.
   useEffect(() => {
     if (!import.meta.env.DEV) return;
     fetch('/api/demo', { method: 'POST' })
@@ -117,21 +118,22 @@ function Site({ session, sortir }: { session: Session; sortir: (texte?: string) 
   }
 
   const rando = donnees.randos.find((r) => r.id === id);
+  const modifiable = rando && peutModifier(rando, donnees.guide);
   const enregistre = (r: Rando, texte: string) => {
     setDonnees({ ...donnees, randos: [...donnees.randos.filter((x) => x.id !== r.id), r] });
     setAvis(texte);
     location.hash = '#/';
   };
   const quitter = async () => {
-    if (!confirm('Se déconnecter de ce téléphone ? Il faudra un nouveau code pour revenir.')) return;
+    if (!confirm('Se déconnecter de ce téléphone ? Il faudra redonner votre mail pour revenir.')) return;
     await appeler('deconnexion', { jeton: session.jeton }).catch(() => undefined);
     sortir();
   };
 
   let contenu;
   if (page === 'nouvelle') contenu = <Formulaire key="nouvelle" donnees={donnees} appel={appel} fini={enregistre} />;
-  else if (page === 'modifier' && rando) contenu = <Formulaire key={id} donnees={donnees} rando={rando} appel={appel} fini={enregistre} />;
-  else if (page === 'terminer' && rando) {
+  else if (page === 'modifier' && rando && modifiable) contenu = <Formulaire key={id} donnees={donnees} rando={rando} appel={appel} fini={enregistre} />;
+  else if (page === 'terminer' && rando && modifiable) {
     contenu = <Formulaire key={`t${id}`} donnees={donnees} rando={rando} terminer appel={appel} fini={enregistre} />;
   } else if (page === 'contacts' && rando) contenu = <Contacts key={id} rando={rando} appel={appel} />;
   else if (page === 'rando' && rando) contenu = <Detail donnees={donnees} rando={rando} appel={appel} fini={enregistre} />;

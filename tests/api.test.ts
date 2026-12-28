@@ -2,18 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { REGLES, ROUTES, traiter } from '../apps-script/src/api';
 import { FICTIFS, fauxEnv } from './faux-env';
 
-const PUBLIQUES = ['demander_code', 'verifier_code'];
+const PUBLIQUES = ['connexion'];
 type Faux = ReturnType<typeof fauxEnv>;
 const appel = (f: Faux, corps: object) => traiter(f.env, JSON.stringify(corps));
-const codeRecu = (f: Faux) => f.mails.at(-1)!.objet.slice(0, 6);
-function connecter(f: Faux, mail = 'odile@exemple.fr'): string {
-  appel(f, { action: 'demander_code', mail });
-  const r = appel(f, { action: 'verifier_code', mail, code: codeRecu(f) });
-  return (r.data as { jeton: string }).jeton;
-}
+const connecter = (f: Faux, mail = 'odile@exemple.fr') =>
+  (appel(f, { action: 'connexion', mail }).data as { jeton: string }).jeton;
 
 describe('sans session valide', () => {
-  it('seules les deux actions de connexion sont publiques', () => {
+  it('seule la connexion est publique', () => {
     expect(Object.keys(ROUTES).filter((a) => ROUTES[a]!.publique).sort()).toEqual(PUBLIQUES);
   });
 
@@ -36,93 +32,39 @@ describe('sans session valide', () => {
   });
 });
 
-describe('demande de code', () => {
-  it('répond pareil pour un guide, un inconnu, un simple adhérent et un guide inactif', () => {
-    const f = fauxEnv();
-    const r = ['odile', 'personne', 'gaston', 'lucette'].map((n) =>
-      appel(f, { action: 'demander_code', mail: `${n}@exemple.fr` }),
-    );
-    for (const x of r) expect(x).toEqual(r[0]);
-    expect(f.mails.map((m) => m.a)).toEqual(['odile@exemple.fr']);
-  });
-
-  it('accepte les majuscules et les espaces', () => {
-    const f = fauxEnv();
-    appel(f, { action: 'demander_code', mail: ' Odile@Exemple.fr ' });
-    expect(f.mails).toHaveLength(1);
-  });
-
-  it('limite les envois par adresse, puis par jour', () => {
-    const f = fauxEnv();
-    for (let i = 0; i < 10; i++) appel(f, { action: 'demander_code', mail: 'odile@exemple.fr' });
-    expect(f.mails).toHaveLength(REGLES.codesParQuartHeure);
-    for (let i = 0; i < 20; i++) {
-      f.horloge.t += 16 * 60_000;
-      appel(f, { action: 'demander_code', mail: 'odile@exemple.fr' });
-    }
-    expect(f.mails).toHaveLength(REGLES.codesParJour);
-  });
-
-  it('limite les envois au total', () => {
-    const f = fauxEnv(
-      Array.from({ length: 60 }, (_, i) => ({
-        ...FICTIFS[0]!, id: `A${i}`, prenom: 'Guide', nom: `Fictif${i}`, mail: `g${i}@exemple.fr`, estGuide: true, actif: true,
-      })),
-    );
-    for (let i = 0; i < 60; i++) appel(f, { action: 'demander_code', mail: `g${i}@exemple.fr` });
-    expect(f.mails).toHaveLength(REGLES.codesTotalParJour);
-  });
-
-  it('ne révèle rien si le mail ne part pas, mais le note', () => {
-    const f = fauxEnv();
-    f.env.envoyerMail = () => {
-      throw new Error('quota');
-    };
-    expect(appel(f, { action: 'demander_code', mail: 'odile@exemple.fr' }).ok).toBe(true);
-    expect(f.journal.at(-1)![1]).toBe('Erreur');
-  });
-});
-
 describe('connexion', () => {
-  it('fonctionne, et ne garde ni code ni jeton en clair', () => {
+  it('laisse entrer un guide actif, même avec des majuscules et des espaces', () => {
     const f = fauxEnv();
-    const jeton = connecter(f);
+    const jeton = connecter(f, ' Odile@Exemple.fr ');
     expect(appel(f, { action: 'accueil', jeton })).toMatchObject({ ok: true, data: { guide: { id: 'A001', prenom: 'Odile' } } });
-    const tout = JSON.stringify([...f.donnees]) + JSON.stringify(f.journal);
-    expect(tout).not.toContain(jeton);
-    expect(tout).not.toContain('odile@exemple.fr');
+    expect(JSON.stringify([...f.donnees]) + JSON.stringify(f.journal)).not.toContain(jeton);
+    expect(f.mails).toHaveLength(0);
   });
 
-  it('un code ne sert qu’une fois', () => {
-    const f = fauxEnv();
-    connecter(f);
-    expect(appel(f, { action: 'verifier_code', mail: 'odile@exemple.fr', code: codeRecu(f) }).ok).toBe(false);
+  it.each(['personne@exemple.fr', 'gaston@exemple.fr', 'lucette@exemple.fr', '', 'odile', 'odile@exemple.fr,x@exemple.fr'])(
+    'refuse « %s »', (mail) => {
+      const f = fauxEnv();
+      expect(appel(f, { action: 'connexion', mail })).toMatchObject({ ok: false, data: null, error: { code: 'mail' } });
+      expect(f.donnees.size).toBeLessThanOrEqual(1);
+    });
+
+  it('refuse un guide sans mail dans le Sheet', () => {
+    const f = fauxEnv([{ ...FICTIFS[0]!, mail: '' }]);
+    expect(appel(f, { action: 'connexion', mail: '' }).ok).toBe(false);
   });
 
-  it('un code expire après 10 minutes', () => {
+  it('note les refus sans remplir le journal', () => {
     const f = fauxEnv();
-    appel(f, { action: 'demander_code', mail: 'odile@exemple.fr' });
-    f.horloge.t += REGLES.dureeCode + 1;
-    expect(appel(f, { action: 'verifier_code', mail: 'odile@exemple.fr', code: codeRecu(f) }).ok).toBe(false);
-  });
-
-  it('bloque après 5 essais, même avec le bon code', () => {
-    const f = fauxEnv();
-    appel(f, { action: 'demander_code', mail: 'odile@exemple.fr' });
-    const bon = codeRecu(f);
-    const faux = bon === '000000' ? '111111' : '000000';
-    for (let i = 0; i < 5; i++) appel(f, { action: 'verifier_code', mail: 'odile@exemple.fr', code: faux });
-    expect(appel(f, { action: 'verifier_code', mail: 'odile@exemple.fr', code: bon }).ok).toBe(false);
+    for (let i = 0; i < 50; i++) appel(f, { action: 'connexion', mail: `x${i}@exemple.fr` });
+    expect(f.journal).toHaveLength(REGLES.refusNotesParJour);
   });
 
   it('demande qui se connecte quand deux guides partagent une adresse', () => {
     const f = fauxEnv();
     const mail = 'couple@exemple.fr';
-    appel(f, { action: 'demander_code', mail });
-    const code = codeRecu(f);
-    expect(appel(f, { action: 'verifier_code', mail, code }).data).toMatchObject({ choix: [{ id: 'A002' }, { id: 'A003' }] });
-    expect(appel(f, { action: 'verifier_code', mail, code, idGuide: 'A001' }).data).toHaveProperty('choix');
-    expect(appel(f, { action: 'verifier_code', mail, code, idGuide: 'A003' }).data).toMatchObject({ guide: { prenom: 'Zoé' } });
+    expect(appel(f, { action: 'connexion', mail }).data).toEqual({ choix: [{ id: 'A002', nom: 'Firmin Belcaillou' }, { id: 'A003', nom: 'Zoé Belcaillou' }] });
+    expect(appel(f, { action: 'connexion', mail, idGuide: 'A001' }).data).toHaveProperty('choix');
+    expect(appel(f, { action: 'connexion', mail, idGuide: 'A003' }).data).toMatchObject({ guide: { prenom: 'Zoé' } });
   });
 
   it('la session s’arrête après 90 jours, à la déconnexion, ou si le guide est retiré', () => {

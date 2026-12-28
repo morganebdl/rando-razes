@@ -1,6 +1,6 @@
 // Regroupe le code TypeScript en un seul fichier lisible par Apps Script.
 import { build } from 'esbuild';
-import { copyFileSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
 const source = readFileSync('apps-script/src/main.ts', 'utf8');
 // Apps Script ne voit que les fonctions globales : une par fonction exportée.
@@ -18,4 +18,11 @@ await build({
   footer: { js: noms.map((n) => `function ${n}(e) { return RandoApi.${n}(e); }`).join('\n') },
 });
 copyFileSync('apps-script/appsscript.json', 'apps-script/dist/appsscript.json');
+// Corrections de la reprise : vrais noms, donc hors du dépôt. Sans ce fichier, rien n'est corrigé.
+const CORRECTIONS = 'legacy/corrections.json';
+rmSync('apps-script/dist/Corrections.js', { force: true });
+if (existsSync(CORRECTIONS)) {
+  const lues = JSON.parse(readFileSync(CORRECTIONS, 'utf8'));
+  writeFileSync('apps-script/dist/Corrections.js', `var CORRECTIONS_REPRISE = ${JSON.stringify(lues, null, 2)};\n`);
+}
 console.log(`apps-script/dist prêt : ${noms.join(', ')}`);

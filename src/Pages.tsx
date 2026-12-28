@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { peutModifier } from '../shared/droits';
 import { arrondi, kmParAdherent } from '../shared/km';
 import { listerPresents } from '../shared/mail';
 import { nomComplet } from '../shared/noms';
@@ -41,6 +42,7 @@ function Carte({ donnees, r }: { donnees: Donnees; r: Rando }) {
 
 export function Accueil({ donnees, avis, quitter }: { donnees: Donnees; avis: string; quitter: () => void }) {
   const prochaines = donnees.randos.filter((r) => r.statut === 'préparée').sort((a, b) => a.date.localeCompare(b.date));
+  const miennes = recentes(donnees.randos).filter((r) => r.idGuide === donnees.guide.id);
   return (
     <>
       <main>
@@ -53,12 +55,11 @@ export function Accueil({ donnees, avis, quitter }: { donnees: Donnees; avis: st
         {prochaines.map((r) => (
           <Carte key={r.id} donnees={donnees} r={r} />
         ))}
-        <h2>Dernières randos</h2>
-        {recentes(donnees.randos)
-          .slice(0, 3)
-          .map((r) => (
-            <Carte key={r.id} donnees={donnees} r={r} />
-          ))}
+        <h2>Mes dernières randos</h2>
+        {miennes.length === 0 && <p>Vous n’avez pas encore guidé de rando.</p>}
+        {miennes.slice(0, 3).map((r) => (
+          <Carte key={r.id} donnees={donnees} r={r} />
+        ))}
         <nav class="raccourcis">
           <a href="#/randos">Toutes les randos</a>
           <a href="#/km">Kilomètres du club</a>
@@ -84,6 +85,7 @@ export function Detail({ donnees, rando: r, appel, fini }: { donnees: Donnees; r
     return m ? nomComplet(m) : '';
   });
   const aVenir = r.statut === 'préparée';
+  const modifiable = peutModifier(r, donnees.guide);
   const annuler = async () => {
     if (!confirm(`Annuler la rando « ${r.lieu} » ?`)) return;
     setEnCours(true);
@@ -131,22 +133,25 @@ export function Detail({ donnees, rando: r, appel, fini }: { donnees: Donnees; r
           ))}
         </ul>
         {erreur && <p class="avis" role="alert">{erreur}</p>}
-        {aVenir && (
+        {!modifiable && <p>Seul le guide de cette rando peut la modifier.</p>}
+        {aVenir && modifiable && (
           <button class="lien" onClick={annuler} disabled={enCours}>
             Annuler cette rando
           </button>
         )}
       </main>
-      <footer class="actions">
-        {aVenir && (
-          <a class="bouton" href={`#/terminer/${r.id}`}>
-            Terminer la rando
+      {modifiable && (
+        <footer class="actions">
+          {aVenir && (
+            <a class="bouton" href={`#/terminer/${r.id}`}>
+              Terminer la rando
+            </a>
+          )}
+          <a class="bouton secondaire" href={`#/modifier/${r.id}`}>
+            Modifier
           </a>
-        )}
-        <a class="bouton secondaire" href={`#/modifier/${r.id}`}>
-          Modifier
-        </a>
-      </footer>
+        </footer>
+      )}
     </>
   );
 }

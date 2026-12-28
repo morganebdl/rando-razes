@@ -16,6 +16,7 @@ class Feuille {
   setFrozenRows = () => undefined;
   hideColumns = () => undefined;
   deleteRow = (l: number) => void this.cases.splice(l - 1, 1);
+  deleteRows = (l: number, n: number) => void this.cases.splice(l - 1, n);
   setColumnWidth = () => this;
   setColumnWidths = () => this;
   clearContents = () => void (this.cases = []);
@@ -111,7 +112,11 @@ beforeEach(() => {
     // Apps Script renvoie des octets signés.
     computeDigest: (_: unknown, t: string) => [...new Int8Array(createHash('sha256').update(t).digest())],
     formatDate: (d: Date, _: string, f: string) =>
-      f === 'yyyy-MM-dd' ? d.toISOString().slice(0, 10) : d.toISOString().replace(/\D/g, '').slice(0, 14),
+      f === 'yyyy-MM-dd'
+        ? d.toISOString().slice(0, 10)
+        : f.includes("'T'")
+          ? new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 19)
+          : d.toISOString().replace(/\D/g, '').slice(0, 14),
   });
 });
 
@@ -173,13 +178,67 @@ describe('Apps Script sur un faux Sheet', () => {
     expect(onglet('Reprise - km').cases.find((l) => l[1] === 'Firmin Belcaillou')!.slice(2, 5)).toEqual([10, 10, 0]);
   });
 
+  it.each(['Commentaire(s) :', 'Commentaires de l’animateur (facultatif)'])('accepte l’en-tête « %s »', async (entete) => {
+    const m = await installer();
+    onglet('Réponses au formulaire 1').cases[0]![7] = entete;
+    m.menuRapport();
+    expect(alertes.at(-1)).toContain('2 randos et 3 présences');
+    expect(JSON.stringify(onglet('Reprise - à vérifier').cases)).toContain('=1+1');
+  });
+
+  it('refuse de choisir entre deux colonnes de commentaires, et montre les en-têtes', async () => {
+    const m = await installer();
+    const l = onglet('Réponses au formulaire 1').cases[0]!;
+    l[7] = 'Commentaire A';
+    l[8] = 'Commentaire B';
+    m.menuRapport();
+    expect(alertes.at(-1)).toMatch(/En-têtes trouvés : .*Commentaire A \| Commentaire B/);
+  });
+
+  it('reprend les anciennes randos, se relance sans doublon et respecte les modifications du site', async () => {
+    const m = await installer();
+    const { ecrireRando, lireRandos } = await import('../apps-script/src/sheet');
+    const anciens = JSON.stringify(feuilles.slice(0, 3).map((f) => f.cases));
+    const saisie = { ...lireRandos()[0]!, id: 'site-0001', statut: 'préparée' as const, date: '2026-12-30', lieu: 'Site', distance: null,
+      denivele: null, idGuide: 'A001', guideExterieur: '', commentaires: '', saisiPar: 'Odile Sapinette', mailEnvoyeLe: '',
+      presences: [{ type: 'adhérent' as const, idAdherent: 'A002', nom: 'Firmin Belcaillou' }] };
+    ecrireRando(saisie);
+    m.menuReprise();
+    expect(alertes.at(-1)).toContain('2 randos et 3 présences');
+    const un = lireRandos();
+    expect(un).toHaveLength(3);
+    expect(un[1]).toMatchObject({ date: '2026-10-03', distance: 10, denivele: 150, idGuide: 'A001', commentaires: '=1+1', saisiPar: 'Ancien formulaire' });
+    expect(un[1]!.mailEnvoyeLe).not.toBe('');
+    expect(un[1]!.presences.map((p) => p.type)).toEqual(['adhérent', 'invité']);
+    expect(un[2]!.presences[0]!.idAdherent).toBe('A002');
+
+    m.menuReprise();
+    expect(lireRandos()).toEqual(un);
+
+    const corrigee = { ...un[1]!, lieu: 'Corrigé sur le site', presences: [] };
+    ecrireRando(corrigee);
+    m.menuReprise();
+    expect(alertes.at(-1)).toContain('1 randos déjà modifiées');
+    expect(lireRandos()).toHaveLength(3);
+    expect(lireRandos()).toContainEqual(corrigee);
+    expect(lireRandos()).toContainEqual(saisie);
+    expect(JSON.stringify(feuilles.slice(0, 3).map((f) => f.cases))).toBe(anciens);
+  });
+
+  it('demande de copier les adhérents avant de reprendre les randos', async () => {
+    const m = await import('../apps-script/src/main');
+    m.menuCreerOnglets();
+    m.menuReprise();
+    expect(alertes.at(-1)).toContain('Installation 2');
+    expect(onglet('Randos').getLastRow()).toBe(1);
+  });
+
   it('connecte un guide de bout en bout et le note au journal', async () => {
     const m = await installer();
     const appel = (corps: object) =>
       JSON.parse(m.doPost({ postData: { contents: JSON.stringify(corps) } } as never) as unknown as string);
-    appel({ action: 'demander_code', mail: 'odile@exemple.fr' });
-    expect(mails).toHaveLength(1);
-    const r = appel({ action: 'verifier_code', mail: 'odile@exemple.fr', code: mails[0]!.subject.slice(0, 6) });
+    const r = appel({ action: 'connexion', mail: 'odile@exemple.fr' });
+    expect(mails).toHaveLength(0);
     expect(appel({ action: 'accueil', jeton: r.data.jeton }).data.guide.prenom).toBe('Odile');
     expect(onglet('Journal').cases.at(-1)!.slice(1, 3)).toEqual(['Odile Sapinette', 'Connexion']);
     onglet('Adhérents').cases[1]![9] = false;

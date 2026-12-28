@@ -2,6 +2,7 @@
  * Cœur de l'API, sans aucun appel à Google : tout passe par `Env`, ce qui permet de le tester.
  */
 import { nomComplet } from '../../shared/noms';
+import { peutModifier } from '../../shared/droits';
 import { remplirModele, valeursMail } from '../../shared/mail';
 import { ErreurClaire } from '../../shared/tableau';
 import type { Accueil, Contact, EtatMail, Presence, Rando } from '../../shared/types';
@@ -13,7 +14,6 @@ export interface Adherent {
   mail: string;
   estGuide: boolean;
   actif: boolean;
-  licence: boolean;
   urgenceNom: string;
   urgenceLien: string;
   urgenceTel: string;
@@ -51,114 +51,51 @@ interface Route {
   executer(env: Env, corps: Corps, guide: Adherent): unknown;
 }
 
-const MINUTE = 60_000;
-const JOUR = 24 * 60 * MINUTE;
-export const REGLES = {
-  dureeCode: 10 * MINUTE,
-  essaisMax: 5,
-  codesParQuartHeure: 3,
-  codesParJour: 6,
-  codesTotalParJour: 40,
-  dureeSession: 90 * JOUR,
-};
+const JOUR = 24 * 60 * 60_000;
+export const REGLES = { dureeSession: 90 * JOUR, refusNotesParJour: 20 };
 
 const texte = (v: unknown, max = 200) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const guidesActifs = (env: Env) => env.adherents().filter((a) => a.estGuide && a.actif && a.mail && a.id);
-
-function signer(env: Env, valeur: string): string {
-  let secret = env.magasin.lire('secret');
-  if (!secret) {
-    secret = env.aleatoire() + env.aleatoire();
-    env.magasin.ecrire('secret', secret);
-  }
-  return env.sha256(`${secret}|${valeur}`);
-}
 
 function lireJson<T>(env: Env, cle: string, defaut: T): T {
   const brut = env.magasin.lire(cle);
   return brut ? (JSON.parse(brut) as T) : defaut;
 }
 
+/** Note les adresses refusées, pour aider un guide qui s'est trompé. Limité, pour ne pas remplir le journal. */
+function noterRefus(env: Env, mail: string): void {
+  const t = env.maintenant();
+  const refus = lireJson<number[]>(env, 'refus', []).filter((d) => t - d < JOUR);
+  if (refus.length >= REGLES.refusNotesParJour) return;
+  env.magasin.ecrire('refus', JSON.stringify([...refus, t]));
+  env.journal('', 'Connexion refusée', mail);
+}
+
 function nettoyer(env: Env): void {
   const t = env.maintenant();
   for (const cle of env.magasin.cles()) {
-    if (!/^(session|code):/.test(cle)) continue;
+    if (!cle.startsWith('session:')) continue;
     if (lireJson(env, cle, { fin: 0 }).fin < t) env.magasin.supprimer(cle);
   }
 }
 
 export const ROUTES: Record<string, Route> = {
-  demander_code: {
+  // Choix du club : le mail suffit, sans code. Qui connaît le mail d'un guide peut donc entrer.
+  connexion: {
     publique: true,
     executer(env, corps) {
       const mail = texte(corps.mail).toLowerCase();
       if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(mail)) {
         throw new ErreurClaire('Cette adresse mail semble incomplète. Vérifiez-la, puis réessayez.', 'mail');
       }
-      // Même réponse dans tous les cas : on ne révèle pas qui est guide.
-      const reponse = { envoye: true };
-      if (!guidesActifs(env).some((g) => g.mail === mail)) return reponse;
-
-      const t = env.maintenant();
-      const empreinte = signer(env, mail);
-      const cleEnvois = `envois:${empreinte}`;
-      const envois = lireJson<number[]>(env, cleEnvois, []).filter((d) => t - d < JOUR);
-      const total = lireJson<number[]>(env, 'envois:total', []).filter((d) => t - d < JOUR);
-      const recents = envois.filter((d) => t - d < 15 * MINUTE).length;
-      if (recents >= REGLES.codesParQuartHeure || envois.length >= REGLES.codesParJour) return reponse;
-      if (total.length >= REGLES.codesTotalParJour) {
-        env.journal('', 'Erreur', 'Trop de codes demandés aujourd’hui : envois suspendus');
-        return reponse;
-      }
-      env.magasin.ecrire(cleEnvois, JSON.stringify([...envois, t]));
-      env.magasin.ecrire('envois:total', JSON.stringify([...total, t]));
-
-      const code = String(parseInt(env.sha256(env.aleatoire()).slice(0, 12), 16) % 1_000_000).padStart(6, '0');
-      env.magasin.ecrire(
-        `code:${empreinte}`,
-        JSON.stringify({ code: signer(env, `${mail}|${code}`), fin: t + REGLES.dureeCode, essais: 0 }),
-      );
-      try {
-        env.envoyerMail({
-          a: mail,
-          objet: `${code} : votre code de connexion`,
-          corps:
-            `Bonjour,\n\nVotre code pour vous connecter au site des guides : ${code}\n\n` +
-            'Il est valable 10 minutes. Si vous n’avez rien demandé, ignorez ce message.\n\n' +
-            'Les Randonneurs du Razès et du Limouxin',
-        });
-      } catch (e) {
-        env.journal('', 'Erreur', `Le code de connexion n’est pas parti : ${String(e)}`);
-      }
-      return reponse;
-    },
-  },
-
-  verifier_code: {
-    publique: true,
-    executer(env, corps) {
-      const mail = texte(corps.mail).toLowerCase();
-      const saisi = texte(corps.code, 20).replace(/\s/g, '');
-      const refus = () =>
-        new ErreurClaire('Ce code n’est pas le bon, ou il n’est plus valable. Vérifiez-le ou demandez-en un autre.', 'code');
-      const cle = `code:${signer(env, mail)}`;
-      const attendu = lireJson<{ code: string; fin: number; essais: number } | null>(env, cle, null);
-      if (!attendu) throw refus();
-      if (attendu.fin < env.maintenant() || attendu.essais >= REGLES.essaisMax) {
-        env.magasin.supprimer(cle);
-        throw refus();
-      }
-      if (attendu.code !== signer(env, `${mail}|${saisi}`)) {
-        env.magasin.ecrire(cle, JSON.stringify({ ...attendu, essais: attendu.essais + 1 }));
-        throw refus();
-      }
-
-      // Deux guides peuvent partager une adresse, par exemple un couple.
       const guides = guidesActifs(env).filter((g) => g.mail === mail);
+      if (guides.length === 0) {
+        noterRefus(env, mail);
+        throw new ErreurClaire('Cette adresse n’est pas celle d’un guide du club. Vérifiez-la, ou demandez au responsable du club.', 'mail');
+      }
+      // Deux guides peuvent partager une adresse, par exemple un couple.
       const guide = guides.length > 1 ? guides.find((g) => g.id === corps.idGuide) : guides[0];
-      if (!guide && guides.length > 1) return { choix: guides.map((g) => ({ id: g.id, nom: nomComplet(g) })) };
-      env.magasin.supprimer(cle);
-      if (!guide) throw refus();
+      if (!guide) return { choix: guides.map((g) => ({ id: g.id, nom: nomComplet(g) })) };
 
       nettoyer(env);
       const jeton = env.aleatoire() + env.aleatoire();
@@ -174,7 +111,7 @@ export const ROUTES: Record<string, Route> = {
   accueil: {
     executer: (env, _corps, guide): Accueil => ({
       guide: profil(guide),
-      membres: env.adherents().map(({ id, prenom, nom, licence, estGuide, actif }) => ({ id, prenom, nom, licence, estGuide, actif })),
+      membres: env.adherents().map(({ id, prenom, nom, estGuide, actif }) => ({ id, prenom, nom, estGuide, actif })),
       randos: env.randos(),
       debutSaison: env.parametres().get('debut de saison') || '01/09',
     }),
@@ -183,11 +120,11 @@ export const ROUTES: Record<string, Route> = {
   enregistrer_rando: {
     executer(env, corps, guide): { rando: Rando; mail: EtatMail; message: string } {
       const ancienne = env.randos().find((r) => r.id === (corps.rando as Corps | undefined)?.id);
+      if (ancienne && !peutModifier(ancienne, guide)) {
+        throw new ErreurClaire('Cette rando est celle d’un autre guide. Lui seul peut la modifier.', 'interdit');
+      }
       const rando = lireRando(env, corps.rando, ancienne, guide);
       env.ecrireRando(rando);
-      if (ancienne && ancienne.idGuide !== guide.id) {
-        env.journal(nomComplet(guide), 'Rando modifiée', `${rando.id} : rando d’un autre guide`);
-      }
       const correction = ancienne?.mailEnvoyeLe ? true : false;
       if (rando.statut !== 'terminée' || (correction && corps.renvoyerMail !== true)) {
         return { rando, mail: 'non demandé', message: '' };

@@ -8,18 +8,11 @@ function demo(): Plugin {
   const brancher = (serveur: { middlewares: Connect.Server }) => {
     const { env } = fauxEnv(CLUB, randosDemo(Date.now()));
     env.maintenant = () => Date.now();
-    env.envoyerMail = (m) => {
-      dernierMail = m.objet;
-      console.log(`\n[démo] Mail (non envoyé) à ${m.a}\nObjet : ${m.objet}\n${m.corps}\n`);
-    };
-    let dernierMail = '';
-    // La démo s'ouvre sans code, avec une guide fictive. N'existe que sur cet ordinateur.
+    env.envoyerMail = (m) => console.log(`\n[démo] Mail (non envoyé) à ${m.a}\nObjet : ${m.objet}\n${m.corps}\n`);
+    // La démo s'ouvre directement, avec une guide fictive. N'existe que sur cet ordinateur.
     serveur.middlewares.use('/api/demo', (_req, res) => {
-      const mail = 'odile@exemple.fr';
-      for (const cle of env.magasin.cles()) if (cle.startsWith('envois:')) env.magasin.supprimer(cle);
-      traiter(env, JSON.stringify({ action: 'demander_code', mail }));
       res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify(traiter(env, JSON.stringify({ action: 'verifier_code', mail, code: dernierMail.slice(0, 6) }))));
+      res.end(JSON.stringify(traiter(env, JSON.stringify({ action: 'connexion', mail: 'odile@exemple.fr' }))));
     });
     serveur.middlewares.use('/api', (req, res) => {
       let corps = '';

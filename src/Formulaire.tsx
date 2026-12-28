@@ -79,9 +79,6 @@ export function Formulaire({ donnees, rando, terminer, appel, fini }: Props) {
   };
 
   const enregistrer = async () => {
-    if (rando && rando.idGuide !== donnees.guide.id && !terminer) {
-      if (!confirm('Cette rando est celle d’un autre guide. Enregistrer vos changements ?')) return;
-    }
     setEnCours(true);
     setErreur('');
     try {
@@ -293,10 +290,7 @@ function ChoixPresents(p: {
           {visibles.map((m) => (
             <label class="case" key={m.id}>
               <input type="checkbox" checked={coches.has(m.id)} onChange={() => basculer(m)} />
-              <span>
-                {nomComplet(m)}
-                {!m.licence && <small>Licence à vérifier</small>}
-              </span>
+              <span>{nomComplet(m)}</span>
             </label>
           ))}
         </div>

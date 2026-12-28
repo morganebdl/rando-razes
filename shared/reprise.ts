@@ -306,13 +306,14 @@ export function reprendreRandos(
     const apercu = [r.dateBrute, r.lieu, r.distance, r.guide].filter(Boolean).join(' · ');
     if (!apercu && !r.presents) continue;
 
-    if (!r.horodateur && (!r.date || !r.lieu)) {
+    // La ligne des totaux peut porter un nombre dans « Horodateur » : ce n'est pas une vraie date.
+    if ((!r.date && !r.lieu) || (!r.horodateur && (!r.date || !r.lieu))) {
       const d = registre.noter({
         type: 'Ligne qui n’est pas une rando',
         cle: `${r.ligne}|${apercu}`,
         ecrit: apercu,
         proposition: 'Ignorer',
-        explication: 'Ni horodateur, ni date et lieu : sans doute la ligne des totaux',
+        explication: 'Ni date ni lieu : sans doute la ligne des totaux',
         ligne: r.ligne,
       });
       if (normaliser(d) !== 'garder') continue;

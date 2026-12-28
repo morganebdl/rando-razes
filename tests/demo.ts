@@ -15,7 +15,7 @@ export const CLUB: Adherent[] = NOMS.map((n, i) => {
   return {
     id: `A${String(i + 1).padStart(3, '0')}`, prenom, nom,
     mail: GUIDES.includes(i) ? (i === 0 ? 'odile@exemple.fr' : `guide${i}@exemple.fr`) : '',
-    estGuide: GUIDES.includes(i), actif: true, licence: i !== 5 && i !== 12,
+    estGuide: GUIDES.includes(i), actif: true,
     urgenceNom: sansContact ? '' : `${['Camille', 'Dominique', 'Claude', 'Maxime'][i % 4]} ${nom}`,
     urgenceLien: sansContact ? '' : LIENS[i % LIENS.length]!,
     urgenceTel: sansContact ? '' : `06 39 98 ${String(10 + i)} ${String(37 + i)}`,

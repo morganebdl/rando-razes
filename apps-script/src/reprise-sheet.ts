@@ -11,13 +11,17 @@ import {
   type Decisions,
 } from '../../shared/reprise';
 import { ErreurClaire, neutraliser } from '../../shared/tableau';
-import { ajouter, classeur, feuille, lireAdherents, lireFeuille } from './sheet';
+import { corriger, type Corrections } from '../../shared/corrections';
+import type { Rando } from '../../shared/types';
+import { ajouter, classeur, ecrireReprise, feuille, lireAdherents, lireFeuille } from './sheet';
+
+/** Fichier privé, ajouté à la construction s'il existe : il contient de vrais noms. */
+declare const CORRECTIONS_REPRISE: Corrections | undefined;
 
 export const ONGLET_RAPPORT = 'Reprise - à vérifier';
 export const ONGLET_KM = 'Reprise - km';
 const COLONNES_REPONSES = [
   'Horodateur', 'Date', 'Lieu', 'Distance (en km)', 'Dénivelé (en m)', 'Liste des adhérents présents ?', 'Guide',
-  'Commentaires de l\'animateur',
 ];
 const COLONNES_RAPPORT = ['Type', 'Ligne(s)', 'Ce qui est écrit', 'Proposition', 'Votre décision', 'Explication', 'Clé'];
 
@@ -70,8 +74,12 @@ function lireReponses(): AncienneReponse[] {
     );
   }
   const fuseau = classeur().getSpreadsheetTimeZone();
-  const { lignes } = lireFeuille(trouvees[0]!, COLONNES_REPONSES);
-  return lignes.map(({ numero, textes: t, valeurs: v }) => ({
+  const f = trouvees[0]!;
+  // L'intitulé exact de cette question varie : une seule colonne « Commentaire… » suffit.
+  const possibles = f.getRange(1, 1, 1, f.getLastColumn()).getDisplayValues()[0]!.filter((e) => normaliser(e).startsWith('commentaire'));
+  const commentaires = possibles.length === 1 ? possibles[0]! : 'Commentaires de l’animateur';
+  const { lignes } = lireFeuille(f, [...COLONNES_REPONSES, commentaires]);
+  const reponses = lignes.map(({ numero, textes: t, valeurs: v }) => ({
     ligne: numero,
     horodateur: v.Horodateur instanceof Date ? Utilities.formatDate(v.Horodateur, fuseau, 'yyyyMMddHHmmss') : t.Horodateur!.replace(/\D/g, ''),
     date: v.Date instanceof Date ? Utilities.formatDate(v.Date, fuseau, 'yyyy-MM-dd') : dateIso(t.Date!),
@@ -81,8 +89,9 @@ function lireReponses(): AncienneReponse[] {
     denivele: t['Dénivelé (en m)']!,
     presents: t['Liste des adhérents présents ?']!,
     guide: t.Guide!,
-    commentaires: t['Commentaires de l\'animateur']!,
+    commentaires: t[commentaires]!,
   }));
+  return typeof CORRECTIONS_REPRISE === 'undefined' ? reponses : corriger(reponses, CORRECTIONS_REPRISE);
 }
 
 function dateIso(t: string): string {
@@ -127,6 +136,40 @@ export function copierAdherents(nouveaux: ReturnType<typeof adherentsACopier>['n
     'ID',
   );
 }
+
+/** Prépare toutes les randos de l'ancien formulaire, sans rien écrire. */
+export function preparerReprise(): { randos: Rando[]; invites: number } {
+  const { guides, decisions, adherents, existants } = calculer();
+  const r = reprendreRandos(lireReponses(), guides, adherents, decisions);
+
+  const connus = new Set(existants.map((e) => e.id));
+  const utilises = new Set([...r.presences.map((p) => p.idAdherent), ...r.randos.map((x) => x.idGuide)].filter(Boolean));
+  const absents = adherents.filter((a) => utilises.has(a.id) && !connus.has(a.id));
+  if (absents.length > 0) {
+    throw new ErreurClaire(
+      `Ces personnes ne sont pas dans l’onglet « Adhérents » : ${absents.map((a) => `${a.prenom} ${a.nom}`).join(', ')}. ` +
+        'Lancez d’abord « Installation 2 : copier les adhérents ».',
+    );
+  }
+  return {
+    invites: r.presences.filter((p) => p.type === 'invité').length,
+    randos: r.randos.map((x) => {
+      const h = x.id.match(/^F-(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)/);
+      return {
+        id: x.id, statut: x.statut, date: x.date, lieu: x.lieu, distance: x.distance, denivele: x.denivele,
+        idGuide: x.idGuide, guideExterieur: x.guideExterieur, commentaires: x.commentaires,
+        presences: r.presences
+          .filter((p) => p.idRando === x.id)
+          .map((p) => ({ type: p.type, idAdherent: p.idAdherent, nom: p.nomAffiche })),
+        saisiPar: 'Ancien formulaire',
+        // L'ancien script envoyait le mail dès la réponse : modifier la rando ne doit pas le renvoyer.
+        mailEnvoyeLe: h ? `${h[1]}-${h[2]}-${h[3]}T${h[4]}:${h[5]}:${h[6]}` : '',
+      };
+    }),
+  };
+}
+
+export { ecrireReprise };
 
 /** Rapport à blanc : n'écrit que dans les deux onglets « Reprise ». */
 export function ecrireRapport(): { aVerifier: number; decides: number; randos: number; presences: number; ecarts: number } {

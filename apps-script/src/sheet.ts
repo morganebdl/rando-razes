@@ -102,7 +102,6 @@ export function lireAdherents(): Adherent[] {
     mail: l.textes.Mail!.toLowerCase(),
     estGuide: estOui(l.valeurs['Est guide']),
     actif: estOui(l.valeurs.Actif),
-    licence: !['', 'non', 'false', 'faux'].includes(normaliser(l.textes['Licence en cours']!)),
     urgenceNom: l.textes['Urgence nom']!,
     urgenceLien: l.textes['Urgence lien']!,
     urgenceTel: l.textes['Urgence téléphone']!,
@@ -148,15 +147,16 @@ export function lireRandos(): Rando[] {
     }));
 }
 
-export function ecrireRando(r: Rando): void {
-  const noms = new Map(lireAdherents().map((a) => [a.id, `${a.prenom} ${a.nom}`.trim()]));
+const nomsParId = () => new Map(lireAdherents().map((a) => [a.id, `${a.prenom} ${a.nom}`.trim()]));
+
+function valeursRando(r: Rando, noms: Map<string, string>): Record<string, unknown> {
   const liste = listerPresents(r, (id) => noms.get(id) ?? '');
   const tous = [...liste.presents, ...liste.invites.map((n) => `${n} (invité)`)];
   const [an, mois, jour] = r.date.split('-').map(Number);
-  const valeurs: Record<string, unknown> = {
+  return {
     ID: r.id,
     Statut: r.statut,
-    Date: new Date(an!, mois! - 1, jour!, 12),
+    Date: r.date ? new Date(an!, mois! - 1, jour!, 12) : '',
     Lieu: r.lieu,
     'Distance km': r.distance ?? '',
     'D+': r.denivele ?? '',
@@ -169,6 +169,18 @@ export function ecrireRando(r: Rando): void {
     'Modifié le': new Date(),
     'Mail envoyé le': r.mailEnvoyeLe ? new Date(r.mailEnvoyeLe) : '',
   };
+}
+
+const valeursPresences = (r: Rando) =>
+  r.presences.map((x) => ({
+    'ID rando': r.id,
+    [CLE_PRESENCE]: x.idAdherent || x.nom,
+    Type: x.type,
+    'Nom affiché': x.nom,
+  }));
+
+export function ecrireRando(r: Rando): void {
+  const valeurs = valeursRando(r, nomsParId());
   const f = feuille('Randos');
   const { index, lignes } = lireFeuille(f, COLONNES.Randos);
   const deja = lignes.find((l) => l.textes.ID === r.id);
@@ -179,14 +191,37 @@ export function ecrireRando(r: Rando): void {
   const p = feuille('Présences');
   const anciennes = lireFeuille(p, COLONNES.Présences).lignes.filter((l) => l.textes['ID rando'] === r.id);
   for (const l of anciennes.reverse()) p.deleteRow(l.numero);
-  ajouter(
-    'Présences',
-    r.presences.map((x) => ({
-      'ID rando': r.id,
-      [CLE_PRESENCE]: x.idAdherent || x.nom,
-      Type: x.type,
-      'Nom affiché': x.nom,
-    })),
-    'ID rando',
-  );
+  ajouter('Présences', valeursPresences(r), 'ID rando');
+}
+
+/** Supprime des lignes par blocs qui se suivent, en partant du bas. */
+function supprimerLignes(f: Feuille, numeros: number[]): void {
+  const restants = [...numeros].sort((a, b) => b - a);
+  while (restants.length > 0) {
+    const fin = restants.shift()!;
+    let debut = fin;
+    while (restants[0] === debut - 1) debut = restants.shift()!;
+    f.deleteRows(debut, fin - debut + 1);
+  }
+}
+
+/**
+ * Écrit les randos reprises de l'ancien formulaire. Relançable : remplace les lignes déjà reprises,
+ * sauf celles modifiées depuis sur le site (« Modifié le » rempli), qui ne sont jamais touchées.
+ */
+export function ecrireReprise(randos: Rando[]): { ecrites: Rando[]; gardees: number } {
+  const noms = nomsParId();
+  const f = feuille('Randos');
+  const existantes = lireFeuille(f, COLONNES.Randos).lignes.filter((l) => l.textes.ID);
+  const modifiees = new Set(existantes.filter((l) => l.textes['Modifié le']).map((l) => l.textes.ID!));
+  const ecrites = randos.filter((r) => !modifiees.has(r.id));
+  const ids = new Set(ecrites.map((r) => r.id));
+  const p = feuille('Présences');
+  const presences = lireFeuille(p, COLONNES.Présences).lignes;
+
+  supprimerLignes(f, existantes.filter((l) => ids.has(l.textes.ID!)).map((l) => l.numero));
+  supprimerLignes(p, presences.filter((l) => ids.has(l.textes['ID rando']!)).map((l) => l.numero));
+  ajouter('Randos', ecrites.map((r) => ({ ...valeursRando(r, noms), 'Modifié le': '' })), 'ID');
+  ajouter('Présences', ecrites.flatMap(valeursPresences), 'ID rando');
+  return { ecrites, gardees: randos.length - ecrites.length };
 }
