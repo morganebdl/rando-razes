@@ -31,6 +31,7 @@ export function fauxEnv(adherents: Adherent[] = FICTIFS.map((a) => ({ ...a })), 
       supprimer: (c) => void donnees.delete(c),
       cles: () => [...donnees.keys()],
     },
+    exclusif: (action) => action(),
     adherents: () => adherents,
     randos: () => structuredClone(randos),
     ecrireRando: (r) => {

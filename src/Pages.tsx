@@ -44,7 +44,10 @@ function Carte({ donnees, r }: { donnees: Donnees; r: Rando }) {
 }
 
 export function Accueil({ donnees, avis, quitter }: { donnees: Donnees; avis: string; quitter: () => void }) {
-  const prochaines = donnees.randos.filter((r) => r.statut === 'préparée').sort((a, b) => a.date.localeCompare(b.date));
+  // Ceux que je guide, et ceux que j'ai créés pour un autre guide.
+  const brouillons = donnees.randos
+    .filter((r) => r.statut === 'préparée' && peutModifier(r, donnees.guide))
+    .sort((a, b) => a.date.localeCompare(b.date));
   const miennes = recentes(donnees.randos).filter((r) => r.idGuide === donnees.guide.id);
   return (
     <>
@@ -53,9 +56,9 @@ export function Accueil({ donnees, avis, quitter }: { donnees: Donnees; avis: st
         <p role="status" class={avis ? 'avis' : ''}>
           {avis}
         </p>
-        <h2>Brouillons</h2>
-        {prochaines.length === 0 && <p>Aucun brouillon pour le moment.</p>}
-        {prochaines.map((r) => (
+        <h2>Mes brouillons</h2>
+        {brouillons.length === 0 && <p>Vous n’avez aucun brouillon.</p>}
+        {brouillons.map((r) => (
           <Carte key={r.id} donnees={donnees} r={r} />
         ))}
         <h2>Mes dernières randos</h2>

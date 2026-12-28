@@ -5,6 +5,7 @@ import { ErreurClaire, estOui, indexColonnes, neutraliser } from '../../shared/t
 import { listerPresents } from '../../shared/mail';
 import type { Presence, Rando, Statut } from '../../shared/types';
 import type { Adherent } from './api';
+import { sousVerrou } from './verrou';
 import { CASES, COLONNES, EN_TEXTE, PARAMETRES, type Onglet } from './onglets';
 
 type Feuille = GoogleAppsScript.Spreadsheet.Sheet;
@@ -83,18 +84,26 @@ export function creerOnglets(): string[] {
   return crees;
 }
 
-export function lireAdherents(): Adherent[] {
-  const f = feuille('Adhérents');
-  const { index, lignes } = lireFeuille(f, COLONNES.Adhérents);
-  const remplies = lignes.filter((l) => l.textes.Nom || l.textes.Prénom);
+function lignesAdherents() {
+  const { index, lignes } = lireFeuille(feuille('Adhérents'), COLONNES.Adhérents);
+  return { index, remplies: lignes.filter((l) => l.textes.Nom || l.textes.Prénom) };
+}
 
-  // Une personne ajoutée à la main n'a pas d'ID : on lui en donne un.
+function completerIds(): Ligne[] {
+  const { index, remplies } = lignesAdherents();
   let dernier = Math.max(0, ...remplies.map((l) => Number(l.textes.ID!.match(/^A(\d+)$/)?.[1] ?? 0)));
   for (const l of remplies) {
     if (l.textes.ID) continue;
     l.textes.ID = `A${String(++dernier).padStart(3, '0')}`;
-    f.getRange(l.numero, index.ID! + 1).setValue(l.textes.ID);
+    feuille('Adhérents').getRange(l.numero, index.ID! + 1).setValue(l.textes.ID);
   }
+  return remplies;
+}
+
+export function lireAdherents(): Adherent[] {
+  let remplies = lignesAdherents().remplies;
+  // Une personne ajoutée à la main n'a pas d'ID : on lui en donne un.
+  if (remplies.some((l) => !l.textes.ID)) remplies = sousVerrou(completerIds);
   return remplies.map((l) => ({
     id: l.textes.ID!,
     nom: l.textes.Nom!,
@@ -190,8 +199,9 @@ export function ecrireRando(r: Rando): void {
 
   const p = feuille('Présences');
   const anciennes = lireFeuille(p, COLONNES.Présences).lignes.filter((l) => l.textes['ID rando'] === r.id);
-  for (const l of anciennes.reverse()) p.deleteRow(l.numero);
+  // Les nouvelles d'abord : une lecture au même moment ne trouve jamais la rando sans ses présents.
   ajouter('Présences', valeursPresences(r), 'ID rando');
+  supprimerLignes(p, anciennes.map((l) => l.numero));
 }
 
 /** Supprime des lignes par blocs qui se suivent, en partant du bas. */

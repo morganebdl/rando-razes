@@ -3,6 +3,7 @@ import { nomComplet } from '../../shared/noms';
 import { traiter, type Env, type Reponse } from './api';
 import { adherentsACopier, copierAdherents, ecrireRapport, ecrireReprise, ONGLET_KM, ONGLET_RAPPORT, preparerReprise } from './reprise-sheet';
 import { creerOnglets, ecrireRando, journal, lireAdherents, lireParametres, lireRandos } from './sheet';
+import { sousVerrou } from './verrou';
 
 const NOM_CLUB = 'Les Randonneurs du Razès et du Limouxin';
 
@@ -22,6 +23,7 @@ function environnement(): Env {
       supprimer: (c) => void p.deleteProperty(c),
       cles: () => p.getKeys(),
     },
+    exclusif: sousVerrou,
     adherents: () => (adherents ??= lireAdherents()),
     randos: lireRandos,
     ecrireRando,
@@ -36,19 +38,7 @@ const enJson = (r: Reponse) =>
   ContentService.createTextOutput(JSON.stringify(r)).setMimeType(ContentService.MimeType.JSON);
 
 export function doPost(e: GoogleAppsScript.Events.DoPost) {
-  const brut = e?.postData?.contents ?? '';
-  const verrou = LockService.getScriptLock();
-  if (!verrou.tryLock(20_000)) {
-    return enJson({ ok: false, data: null, error: { code: 'occupe', message: 'Le site est très demandé. Réessayez dans un instant.' } });
-  }
-  let reponse: Reponse;
-  try {
-    reponse = traiter(environnement(), brut);
-    SpreadsheetApp.flush();
-  } finally {
-    verrou.releaseLock();
-  }
-  return enJson(reponse);
+  return enJson(traiter(environnement(), e?.postData?.contents ?? ''));
 }
 
 export function doGet() {
@@ -72,21 +62,18 @@ function dire(titre: string, message: string): void {
   ui.alert(titre, message, ui.ButtonSet.OK);
 }
 
+/** Montre les erreurs en français. Ne prend pas de verrou : une fenêtre peut rester ouverte longtemps. */
 function proteger(titre: string, action: () => void): void {
-  const verrou = LockService.getScriptLock();
   try {
-    verrou.waitLock(20_000);
     action();
   } catch (e) {
     dire(titre, e instanceof Error ? e.message : String(e));
-  } finally {
-    verrou.releaseLock();
   }
 }
 
 export function menuCreerOnglets() {
   proteger('Nouveaux onglets', () => {
-    const crees = creerOnglets();
+    const crees = sousVerrou(creerOnglets);
     dire('Nouveaux onglets', crees.length ? `Créés : ${crees.join(', ')}.` : 'Tous les onglets existent déjà. Rien n’a changé.');
   });
 }
@@ -106,14 +93,15 @@ export function menuCopierAdherents() {
       ui.ButtonSet.YES_NO,
     );
     if (reponse !== ui.Button.YES) return;
-    copierAdherents(nouveaux);
+    // Relu après la réponse : le Sheet a pu changer pendant que la fenêtre était ouverte.
+    sousVerrou(() => copierAdherents(adherentsACopier().nouveaux));
     dire(titre, 'C’est fait. Relisez l’onglet « Adhérents », surtout les colonnes « Est guide » et « Mail ».');
   });
 }
 
 export function menuRapport() {
   proteger('Rapport de reprise', () => {
-    const r = ecrireRapport();
+    const r = sousVerrou(ecrireRapport);
     dire(
       'Rapport de reprise (à blanc)',
       `${r.randos} randos et ${r.presences} présences seraient reprises. Rien n’a été écrit dans « Randos » ni « Présences ».\n\n` +
@@ -137,7 +125,7 @@ export function menuReprise() {
       ui.ButtonSet.YES_NO,
     );
     if (reponse !== ui.Button.YES) return;
-    const { ecrites, gardees } = ecrireReprise(randos);
+    const { ecrites, gardees } = sousVerrou(() => ecrireReprise(preparerReprise().randos));
     dire(
       titre,
       `C’est fait : ${ecrites.length} randos et ${ecrites.reduce((n, r) => n + r.presences.length, 0)} présences copiées.` +

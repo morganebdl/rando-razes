@@ -53,6 +53,9 @@ const afficher = (v: unknown) =>
 const jour = (d: number, h = 0) => new Date(Date.UTC(2026, 9, d, h));
 let feuilles: Feuille[];
 let alertes: string[];
+/** Faux : quelqu'un d'autre écrit. */
+let libre: boolean;
+let tenu: boolean;
 let mails: { to: string; subject: string }[];
 const onglet = (n: string) => feuilles.find((f) => f.nom === n)!;
 
@@ -77,7 +80,9 @@ beforeEach(() => {
   alertes = [];
   mails = [];
   const proprietes = new Map<string, string>();
-  const verrou = { tryLock: () => true, waitLock: () => undefined, releaseLock: () => undefined };
+  libre = true;
+  tenu = false;
+  const verrou = { tryLock: () => libre && (tenu = true), releaseLock: () => void (tenu = false) };
   vi.stubGlobal('SpreadsheetApp', {
     flush: () => undefined,
     getActiveSpreadsheet: () => ({
@@ -91,7 +96,11 @@ beforeEach(() => {
         return f;
       },
     }),
-    getUi: () => ({ alert: (_: string, m: string) => (alertes.push(m), 'YES'), ButtonSet: {}, Button: { YES: 'YES' } }),
+    getUi: () => ({ alert: (_: string, m: string) => {
+        if (tenu) throw new Error('Fenêtre ouverte pendant une écriture : le site serait bloqué');
+        alertes.push(m);
+        return 'YES';
+      }, ButtonSet: {}, Button: { YES: 'YES' } }),
   });
   vi.stubGlobal('LockService', { getScriptLock: () => verrou });
   vi.stubGlobal('MailApp', { sendEmail: (m: { to: string; subject: string }) => void mails.push(m) });
@@ -243,6 +252,20 @@ describe('Apps Script sur un faux Sheet', () => {
     expect(onglet('Journal').cases.at(-1)!.slice(1, 3)).toEqual(['Odile Sapinette', 'Connexion']);
     onglet('Adhérents').cases[1]![9] = false;
     expect(appel({ action: 'accueil', jeton: r.data.jeton })).toMatchObject({ ok: false, data: null });
+  });
+
+  it('laisse se connecter et lire pendant une écriture, et fait patienter seulement les enregistrements', async () => {
+    const m = await installer();
+    libre = false;
+    const appel = (corps: object) =>
+      JSON.parse(m.doPost({ postData: { contents: JSON.stringify(corps) } } as never) as unknown as string);
+    const { jeton } = appel({ action: 'connexion', mail: 'odile@exemple.fr' }).data;
+    expect(appel({ action: 'accueil', jeton }).ok).toBe(true);
+    const rando = { id: 'essai-9999', statut: 'préparée', date: '2026-10-03', lieu: 'Bois', idGuide: 'A001', presences: [] };
+    expect(appel({ action: 'enregistrer_rando', jeton, rando }).error.code).toBe('occupe');
+    libre = true;
+    expect(appel({ action: 'enregistrer_rando', jeton, rando }).ok).toBe(true);
+    expect(tenu).toBe(false);
   });
 
   it('donne un ID à un adhérent ajouté à la main', async () => {

@@ -30,6 +30,8 @@ export interface Env {
     supprimer(cle: string): void;
     cles(): string[];
   };
+  /** Exécute une écriture sans qu'une autre puisse s'y mêler. */
+  exclusif<T>(action: () => T): T;
   adherents(): Adherent[];
   randos(): Rando[];
   /** Crée la rando, ou remplace celle qui a le même ID. */
@@ -118,7 +120,7 @@ export const ROUTES: Record<string, Route> = {
   },
 
   enregistrer_rando: {
-    executer(env, corps, guide): { rando: Rando; mail: EtatMail; message: string } {
+    executer: (env, corps, guide) => env.exclusif((): { rando: Rando; mail: EtatMail; message: string } => {
       const ancienne = env.randos().find((r) => r.id === (corps.rando as Corps | undefined)?.id);
       if (ancienne && !peutModifier(ancienne, guide)) {
         throw new ErreurClaire('Cette rando est celle d’un autre guide. Lui seul peut la modifier.', 'interdit');
@@ -140,7 +142,7 @@ export const ROUTES: Record<string, Route> = {
       env.ecrireRando(envoyee);
       env.journal(nomComplet(guide), 'Mail envoyé', rando.id);
       return { rando: envoyee, mail: 'envoyé', message: '' };
-    },
+    }),
   },
 
   contacts: {
