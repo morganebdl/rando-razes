@@ -13,7 +13,9 @@ export function indexColonnes(entetes: unknown[], voulues: string[], onglet: str
   const index: Record<string, number> = {};
   const manquantes: string[] = [];
   for (const colonne of voulues) {
-    const i = presents.indexOf(normaliser(colonne));
+    // L'écriture exacte d'abord : sans leurs signes, « D+ » et « D- » se confondent.
+    const exact = entetes.findIndex((e) => String(e ?? '').trim() === colonne);
+    const i = exact >= 0 ? exact : presents.indexOf(normaliser(colonne));
     if (i < 0) manquantes.push(`« ${colonne} »`);
     else index[colonne] = i;
   }

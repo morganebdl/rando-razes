@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { listerPresents } from '../shared/mail';
 import { nomComplet, normaliser } from '../shared/noms';
 import { ecrireNombre, lireNombre } from '../shared/nombres';
 import { DIFFICULTES, type Accueil, type Difficulte, type EtatMail, type Membre, type Presence, type Rando } from '../shared/types';
 import type { ErreurApi } from './api';
 import { Segments } from './Segments';
-import { aujourdhui, dateLongue, nbPresents, nouvelId, pluriel } from './outils';
+import { aujourdhui, dateLongue, formulaire, nbPresents, nouvelId, pluriel } from './outils';
 
 export type Appel = <T>(action: string, corps?: Record<string, unknown>) => Promise<T>;
 export type Fini = (r: Rando, message: string) => void;
@@ -36,7 +36,24 @@ export function Formulaire({ donnees, rando, appel, fini }: Props) {
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState('');
 
-  useEffect(() => window.scrollTo(0, 0), [ecran]);
+  // La liste et le résumé ajoutent une étape à l'historique : le retour du téléphone ramène ici, sans rien perdre.
+  const position = useRef(0);
+  const ouvrir = (e: 'presents' | 'resume') => {
+    position.current = window.scrollY;
+    history.pushState(null, '');
+    setEcran(e);
+  };
+  const revenir = () => history.back();
+  useEffect(() => {
+    formulaire.modifie = false;
+    const retour = () => setEcran('saisie');
+    window.addEventListener('popstate', retour);
+    return () => {
+      formulaire.modifie = false;
+      window.removeEventListener('popstate', retour);
+    };
+  }, []);
+  useLayoutEffect(() => window.scrollTo(0, ecran === 'saisie' ? position.current : 0), [ecran]);
 
   const guides = donnees.membres.filter((m) => (m.estGuide && m.actif) || m.id === rando?.idGuide);
   const dejaValidee = rando?.statut === 'terminée';
@@ -67,7 +84,7 @@ export function Formulaire({ donnees, rando, appel, fini }: Props) {
         : !b.idGuide && !b.guideExterieur
           ? 'Indiquez le nom du guide.'
           : valider && future
-            ? 'Cette rando n’a pas encore eu lieu : enregistrez-la en saisie.'
+            ? 'Cette rando n’a pas encore eu lieu : enregistrez-la en brouillon.'
           : (valider && !b.distance) || (distance.trim() && b.distance === null)
             ? 'Indiquez la distance, avec des chiffres seulement. Par exemple : 8,5'
             : denivele.trim() && b.denivele === null
@@ -112,8 +129,11 @@ export function Formulaire({ donnees, rando, appel, fini }: Props) {
         donnees={donnees}
         idGuide={saisie.idGuide}
         presences={presences}
-        changer={setPresences}
-        fermer={() => setEcran('saisie')}
+        changer={(f) => {
+          formulaire.modifie = true;
+          setPresences(f);
+        }}
+        fermer={revenir}
       />
     );
   }
@@ -133,7 +153,7 @@ export function Formulaire({ donnees, rando, appel, fini }: Props) {
     const dejaEnvoye = !!rando?.mailEnvoyeLe;
     return (
       <>
-        <main>
+        <main class="sans-retour">
           <h1>Tout est juste ?</h1>
           <p>
             <strong>{saisie.lieu}</strong>
@@ -169,7 +189,7 @@ export function Formulaire({ donnees, rando, appel, fini }: Props) {
           <button onClick={() => enregistrer('terminée')} disabled={enCours}>
             {enCours ? 'Enregistrement…' : dejaEnvoye && !renvoyer ? 'Enregistrer' : 'Valider et envoyer le mail'}
           </button>
-          <button class="secondaire" onClick={() => setEcran('saisie')} disabled={enCours}>
+          <button class="secondaire" onClick={revenir} disabled={enCours}>
             Corriger
           </button>
         </footer>
@@ -181,10 +201,13 @@ export function Formulaire({ donnees, rando, appel, fini }: Props) {
     <form
       class="page"
       noValidate
-      onInput={() => setErreur('')}
+      onInput={() => {
+        formulaire.modifie = true;
+        setErreur('');
+      }}
       onSubmit={(e) => {
         e.preventDefault();
-        if (!enCours && verifier(true)) setEcran('resume');
+        if (!enCours && verifier(true)) ouvrir('resume');
       }}
     >
       <main>
@@ -211,8 +234,8 @@ export function Formulaire({ donnees, rando, appel, fini }: Props) {
           </>
         )}
         <span class="titre">Participants</span>
-        <button type="button" class="secondaire" onClick={() => { setErreur(''); setEcran('presents'); }}>
-          {pluriel(total, 'participant')}, guide compris : choisir
+        <button type="button" class="secondaire" onClick={() => { setErreur(''); ouvrir('presents'); }}>
+          {pluriel(total, 'participant')} - cliquez pour en ajouter
         </button>
         <label for="distance">Distance en km</label>
         <input id="distance" inputMode="decimal" autocomplete="off" placeholder="Exemple : 8,5" value={distance} onInput={(e) => setDistance(e.currentTarget.value)} />
@@ -291,7 +314,7 @@ function ChoixPresents(p: {
 
   return (
     <>
-      <main>
+      <main class="sans-retour">
         <h1>Qui participe ?</h1>
         <p class="compteur" role="status">
           <strong>{pluriel(total, 'participant')}</strong>
@@ -327,7 +350,7 @@ function ChoixPresents(p: {
           type="button"
           onClick={p.fermer}
         >
-          C’est bon, garder cette liste
+          Valider les participants
         </button>
       </footer>
     </>

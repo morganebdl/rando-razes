@@ -7,6 +7,7 @@ import { Connexion } from './Connexion';
 import { Contacts } from './Contacts';
 import { Formulaire } from './Formulaire';
 import { Accueil, Calendrier, Detail, Kilometres, Liste } from './Pages';
+import { formulaire } from './outils';
 import { garderSession, lireSession, toutEffacer, type Session } from './session';
 import '@fontsource-variable/figtree/index.css';
 import './style.css';
@@ -97,7 +98,13 @@ function Site({ session, sortir }: { session: Session; sortir: (texte?: string) 
   const entete = (
     <header class="entete">
       {page ? (
-        <a class="retour" href="#/">
+        <a
+          class="retour"
+          href="#/"
+          onClick={(e) => {
+            if (formulaire.modifie && !confirm('Quitter sans enregistrer ? Ce que vous avez saisi sera perdu.')) e.preventDefault();
+          }}
+        >
           <span aria-hidden="true">←</span> Accueil
         </a>
       ) : (

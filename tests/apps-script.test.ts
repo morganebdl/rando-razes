@@ -128,7 +128,7 @@ describe('Apps Script sur un faux Sheet', () => {
     ecrireRando(modifiee);
     expect(lireRandos()).toEqual([modifiee, { ...r, id: 'essai-5678' }]);
     expect(onglet('Présences').getLastRow()).toBe(4);
-    expect(onglet('Randos').cases[1]!.slice(12, 14)).toEqual(['Firmin Belcaillou, Odile Sapinette', 2]);
+    expect(onglet('Randos').cases[1]!.slice(11, 13)).toEqual(['Firmin Belcaillou, Odile Sapinette', 2]);
   });
 
   it('connecte un guide de bout en bout et le note au journal', async () => {
@@ -173,6 +173,20 @@ describe('Apps Script sur un faux Sheet', () => {
     onglet('Randos').nom = 'Copie de Randos';
     m.menuVerifier();
     expect(alertes.at(-1)).toContain('« Randos » est introuvable');
+  });
+
+  it('suit les colonnes déplacées et ignore celles en trop', async () => {
+    await charger();
+    const { ecrireRando, lireRandos } = await import('../apps-script/src/sheet');
+    onglet('Randos').cases = [['Difficulté', 'D-', ...COLONNES.Randos.filter((c) => c !== 'Difficulté' && c !== 'Circuit').reverse(), 'Circuit']];
+    const r = {
+      id: 'essai-1234', statut: 'préparée' as const, date: '2026-10-03', lieu: 'Bois', circuit: 'Tour', difficulte: 'Moyen' as const, distance: 9.5, denivele: 270, idGuide: 'A001',
+      guideExterieur: '', commentaires: '', presences: [], saisiPar: 'Odile Sapinette', mailEnvoyeLe: '',
+    };
+    ecrireRando(r);
+    ecrireRando({ ...r, distance: 10 });
+    expect(lireRandos()).toEqual([{ ...r, distance: 10 }]);
+    expect(onglet('Randos').cases[1]![1] ?? '').toBe('');
   });
 
   it('explique clairement qu’une colonne manque', async () => {

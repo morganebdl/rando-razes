@@ -24,3 +24,6 @@ export function nbPresents(r: Rando): number {
   const guideEnPlus = r.idGuide ? !r.presences.some((p) => p.idAdherent === r.idGuide) : r.guideExterieur !== '';
   return r.presences.length + (guideEnPlus ? 1 : 0);
 }
+
+/** Vrai quand le formulaire contient une saisie pas encore enregistrée. */
+export const formulaire = { modifie: false };
