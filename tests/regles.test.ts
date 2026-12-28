@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bilanParMois, casesDuMois, decalerMois, hautAxe } from '../shared/calendrier';
+import { estMienne } from '../shared/droits';
+import { EXTERIEUR, filtrerRandos, SANS_FILTRE } from '../shared/filtre';
 import { kmParAdherent } from '../shared/km';
 import { cleNom, normaliser, rapprocher } from '../shared/noms';
 import { lireDeniveleAncien, lireDistanceAncienne, lireNombre } from '../shared/nombres';
@@ -102,4 +104,34 @@ describe('bilan par mois', () => {
     expect(bilanParMois([])).toEqual([]);
   });
   it.each([[0, 1], [7.5, 8], [10, 10], [41, 60], [99, 100], [123, 200]])('axe pour %s', (max, haut) => expect(hautAxe(max)).toBe(haut));
+});
+
+it('« mes randos » : celles que je guide et mes brouillons pour d’autres', () => {
+  const moi = { id: 'g1', prenom: 'Odile', nom: 'Sapinette' };
+  const r = (x: object) => ({ idGuide: 'g2', statut: 'terminée', saisiPar: 'Odile Sapinette', ...x }) as never;
+  expect(estMienne(r({ idGuide: 'g1' }), moi)).toBe(true);
+  expect(estMienne(r({ statut: 'préparée' }), moi)).toBe(true);
+  expect(estMienne(r({}), moi)).toBe(false);
+  expect(estMienne(r({ statut: 'préparée', saisiPar: 'Autre' }), moi)).toBe(false);
+});
+
+describe('filtre des randos', () => {
+  const r = (id: string, x: object) => ({
+    id, statut: 'terminée', date: '2026-10-01', lieu: 'Villefictive', circuit: '', difficulte: 'Facile', distance: 5, denivele: null,
+    idGuide: 'g1', guideExterieur: '', commentaires: '', presences: [], saisiPar: '', mailEnvoyeLe: '', ...x,
+  }) as never;
+  const randos = [
+    r('a', { date: '2026-05-01', circuit: 'Forêt des Hêtres', difficulte: 'Moyen' }),
+    r('b', { presences: [{ type: 'adhérent', idAdherent: 'x', nom: 'Zoé Belcaillou' }] }),
+    r('c', { date: '2026-11-01', idGuide: '', guideExterieur: 'Basile Voisin', difficulte: '' }),
+    r('d', { statut: 'préparée', date: '2026-12-30', lieu: 'Ailleurs', idGuide: 'g2', difficulte: '', saisiPar: 'Odile Sapinette' }), r('e', { statut: 'annulée' }),
+  ];
+  it.each([
+    [{}, 'd c b a'], [{ texte: 'foret HETRES' }, 'a'], [{ texte: 'zoe villefictive' }, 'b'], [{ texte: 'basile' }, 'c'], [{ texte: 'rien' }, ''],
+    [{ saison: '2025/2026' }, 'a'], [{ guide: 'g1' }, 'b a'], [{ guide: EXTERIEUR }, 'c'], [{ difficulte: 'Moyen' }, 'a'],
+    [{ guide: 'g1', difficulte: 'Facile', texte: 'zoe' }, 'b'],
+  ])('%o', (f, attendu) => {
+    const l = filtrerRandos(randos, { ...SANS_FILTRE, ...f }, '01/09', (x) => x.guideExterieur || 'Odile Sapinette');
+    expect(l.map((x) => x.id).join(' ')).toBe(attendu);
+  });
 });

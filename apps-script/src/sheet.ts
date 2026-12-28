@@ -3,7 +3,7 @@ import { normaliser } from '../../shared/noms';
 import { lireNombre } from '../../shared/nombres';
 import { ErreurClaire, estOui, indexColonnes, neutraliser } from '../../shared/tableau';
 import { listerPresents } from '../../shared/mail';
-import type { Presence, Rando, Statut } from '../../shared/types';
+import type { Difficulte, Presence, Rando, Statut } from '../../shared/types';
 import type { Adherent } from './api';
 import { sousVerrou } from './verrou';
 import { CASES, COLONNES, EN_TEXTE, PARAMETRES, type Onglet } from './onglets';
@@ -127,6 +127,26 @@ const enIso = (v: unknown, format: string) =>
   v instanceof Date ? Utilities.formatDate(v, classeur().getSpreadsheetTimeZone(), format) : '';
 const enNombre = (v: unknown) => (typeof v === 'number' ? v : lireNombre(String(v ?? '')));
 
+/** Lit « Randos », en ajoutant d'abord les colonnes apparues depuis la création de l'onglet. */
+function lireOngletRandos() {
+  const f = feuille('Randos');
+  try {
+    return lireFeuille(f, COLONNES.Randos);
+  } catch (e) {
+    if (!(e instanceof ErreurClaire)) throw e;
+    sousVerrou(() => {
+      const entetes = () => (f.getRange(1, 1, 1, Math.max(1, f.getLastColumn())).getDisplayValues()[0] ?? []).map(normaliser);
+      const ancienne = entetes().indexOf('lieu');
+      if (ancienne >= 0 && !entetes().includes('commune')) f.getRange(1, ancienne + 1).setValue('Commune');
+      for (const c of ['Circuit', 'Difficulté']) {
+        if (entetes().includes(normaliser(c))) continue;
+        f.getRange(1, f.getLastColumn() + 1).setValue(c).setFontWeight('bold').setBackground('#084626').setFontColor('#ffffff');
+      }
+    });
+    return lireFeuille(f, COLONNES.Randos);
+  }
+}
+
 export function lireRandos(): Rando[] {
   const presences = new Map<string, Presence[]>();
   for (const { textes: t } of lireFeuille(feuille('Présences'), COLONNES.Présences).lignes) {
@@ -138,13 +158,15 @@ export function lireRandos(): Rando[] {
       : { type: 'adhérent', idAdherent: t[CLE_PRESENCE]!, nom: t['Nom affiché']! };
     presences.set(id, [...(presences.get(id) ?? []), p]);
   }
-  return lireFeuille(feuille('Randos'), COLONNES.Randos)
+  return lireOngletRandos()
     .lignes.filter((l) => l.textes.ID)
     .map(({ textes: t, valeurs: v }) => ({
       id: t.ID!,
       statut: t.Statut as Statut,
       date: enIso(v.Date, 'yyyy-MM-dd'),
-      lieu: t.Lieu!,
+      lieu: t.Commune!,
+      circuit: t.Circuit!,
+      difficulte: t.Difficulté as Difficulte,
       distance: enNombre(v['Distance km']),
       denivele: enNombre(v['D+']),
       idGuide: t['ID guide']!,
@@ -166,7 +188,9 @@ function valeursRando(r: Rando, noms: Map<string, string>): Record<string, unkno
     ID: r.id,
     Statut: r.statut,
     Date: r.date ? new Date(an!, mois! - 1, jour!, 12) : '',
-    Lieu: r.lieu,
+    Commune: r.lieu,
+    Circuit: r.circuit,
+    Difficulté: r.difficulte,
     'Distance km': r.distance ?? '',
     'D+': r.denivele ?? '',
     'ID guide': r.idGuide,
@@ -191,7 +215,7 @@ const valeursPresences = (r: Rando) =>
 export function ecrireRando(r: Rando): void {
   const valeurs = valeursRando(r, nomsParId());
   const f = feuille('Randos');
-  const { index, lignes } = lireFeuille(f, COLONNES.Randos);
+  const { index, lignes } = lireOngletRandos();
   const deja = lignes.find((l) => l.textes.ID === r.id);
   if (deja) {
     for (const [c, v] of Object.entries(valeurs)) f.getRange(deja.numero, index[c]! + 1).setValue(neutraliser(v));
@@ -222,7 +246,9 @@ function supprimerLignes(f: Feuille, numeros: number[]): void {
 export function ecrireReprise(randos: Rando[]): { ecrites: Rando[]; gardees: number } {
   const noms = nomsParId();
   const f = feuille('Randos');
-  const existantes = lireFeuille(f, COLONNES.Randos).lignes.filter((l) => l.textes.ID);
+  const existantes = lireOngletRandos().lignes.filter((l) => l.textes.ID);
+  // Absents de l'ancien formulaire : ce qui a été complété dans le Sheet est conservé.
+  const complements = new Map(existantes.map((l) => [l.textes.ID!, { Circuit: l.textes.Circuit, Difficulté: l.textes.Difficulté }]));
   const modifiees = new Set(existantes.filter((l) => l.textes['Modifié le']).map((l) => l.textes.ID!));
   const ecrites = randos.filter((r) => !modifiees.has(r.id));
   const ids = new Set(ecrites.map((r) => r.id));
@@ -231,7 +257,7 @@ export function ecrireReprise(randos: Rando[]): { ecrites: Rando[]; gardees: num
 
   supprimerLignes(f, existantes.filter((l) => ids.has(l.textes.ID!)).map((l) => l.numero));
   supprimerLignes(p, presences.filter((l) => ids.has(l.textes['ID rando']!)).map((l) => l.numero));
-  ajouter('Randos', ecrites.map((r) => ({ ...valeursRando(r, noms), 'Modifié le': '' })), 'ID');
+  ajouter('Randos', ecrites.map((r) => ({ ...valeursRando(r, noms), ...complements.get(r.id), 'Modifié le': '' })), 'ID');
   ajouter('Présences', ecrites.flatMap(valeursPresences), 'ID rando');
   return { ecrites, gardees: randos.length - ecrites.length };
 }

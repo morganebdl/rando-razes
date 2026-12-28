@@ -1,5 +1,9 @@
 export type Statut = 'préparée' | 'terminée' | 'annulée';
 
+export const DIFFICULTES = ['Facile', 'Moyen', 'Difficile'] as const;
+/** Vide : non renseignée, comme dans les randos de l'ancien formulaire. */
+export type Difficulte = (typeof DIFFICULTES)[number] | '';
+
 export interface Presence {
   type: 'adhérent' | 'invité';
   /** Vide pour un invité. */
@@ -12,7 +16,11 @@ export interface Rando {
   statut: Statut;
   /** AAAA-MM-JJ */
   date: string;
+  /** La commune. */
   lieu: string;
+  /** Facultatif. */
+  circuit: string;
+  difficulte: Difficulte;
   distance: number | null;
   denivele: number | null;
   idGuide: string;

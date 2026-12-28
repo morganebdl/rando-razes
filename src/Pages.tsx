@@ -1,15 +1,17 @@
 import { useState } from 'preact/hooks';
 import { bilanParMois, casesDuMois, decalerMois } from '../shared/calendrier';
-import { peutModifier } from '../shared/droits';
+import { estMienne, peutModifier } from '../shared/droits';
+import { EXTERIEUR, filtrerRandos, SANS_FILTRE, type Filtre } from '../shared/filtre';
 import { arrondi, kmParAdherent } from '../shared/km';
 import { listerPresents } from '../shared/mail';
 import { nomComplet } from '../shared/noms';
 import { ecrireNombre } from '../shared/nombres';
 import { saisonDe } from '../shared/saison';
-import type { Accueil as Donnees, Rando } from '../shared/types';
+import { DIFFICULTES, type Accueil as Donnees, type Rando } from '../shared/types';
 import type { ErreurApi } from './api';
 import type { Appel, Fini } from './Formulaire';
 import { Graphique } from './Graphique';
+import { Segments } from './Segments';
 import { aujourdhui, dateLongue, nbPresents, pluriel } from './outils';
 
 const recentes = (randos: Rando[]) =>
@@ -32,8 +34,10 @@ function Carte({ donnees, r }: { donnees: Donnees; r: Rando }) {
         <span class="invisible">{dateLongue(r.date)}</span>
         {cejour && <span>Aujourd’hui</span>}
         <strong>{r.lieu}</strong>
+        {r.circuit && <span>{r.circuit}</span>}
         <span>
           {r.distance !== null && `${ecrireNombre(r.distance)} km · `}
+          {r.difficulte && `${r.difficulte} · `}
           {pluriel(nbPresents(r), r.statut === 'préparée' ? 'participant' : 'présent')}
           {r.statut === 'préparée' && ' · Brouillon'}
         </span>
@@ -43,12 +47,11 @@ function Carte({ donnees, r }: { donnees: Donnees; r: Rando }) {
   );
 }
 
-export function Accueil({ donnees, avis, quitter }: { donnees: Donnees; avis: string; quitter: () => void }) {
-  // Ceux que je guide, et ceux que j'ai créés pour un autre guide.
+export function Accueil({ donnees, avis }: { donnees: Donnees; avis: string }) {
   const brouillons = donnees.randos
-    .filter((r) => r.statut === 'préparée' && peutModifier(r, donnees.guide))
+    .filter((r) => r.statut === 'préparée' && estMienne(r, donnees.guide))
     .sort((a, b) => a.date.localeCompare(b.date));
-  const miennes = recentes(donnees.randos).filter((r) => r.idGuide === donnees.guide.id);
+  const miennes = recentes(donnees.randos).filter((r) => estMienne(r, donnees.guide));
   return (
     <>
       <main>
@@ -66,13 +69,10 @@ export function Accueil({ donnees, avis, quitter }: { donnees: Donnees; avis: st
         {miennes.slice(0, 3).map((r) => (
           <Carte key={r.id} donnees={donnees} r={r} />
         ))}
-        <nav class="raccourcis">
+        <nav class="groupe raccourcis">
           <a href="#/randos">Toutes les randos</a>
-          <a href="#/km">Kilomètres du club</a>
+          <a href="#/km">Statistiques</a>
         </nav>
-        <button class="lien" onClick={quitter}>
-          Se déconnecter
-        </button>
       </main>
       <footer class="actions">
         <a class="bouton" href="#/nouvelle">
@@ -109,7 +109,19 @@ export function Detail({ donnees, rando: r, appel, fini }: { donnees: Donnees; r
         <p class="surtitre">{dateLongue(r.date)}</p>
         <h1>{r.lieu}</h1>
         <p>
+          {r.circuit && (
+            <>
+              Circuit : <strong>{r.circuit}</strong>
+              <br />
+            </>
+          )}
           Guide : <strong>{nomGuide(donnees, r)}</strong>
+          {r.difficulte && (
+            <>
+              <br />
+              Difficulté : <strong>{r.difficulte}</strong>
+            </>
+          )}
         </p>
         {r.distance !== null && (
           <dl class="chiffres">
@@ -138,19 +150,19 @@ export function Detail({ donnees, rando: r, appel, fini }: { donnees: Donnees; r
             <li key={`i${n}`}>{n} (invité)</li>
           ))}
         </ul>
-        {erreur && <p class="avis" role="alert">{erreur}</p>}
         {!modifiable && <p>Seul le guide de cette rando peut la modifier.</p>}
-        {aVenir && modifiable && (
-          <button class="lien" onClick={annuler} disabled={enCours}>
-            Annuler cette rando
-          </button>
-        )}
       </main>
       {modifiable && (
         <footer class="actions">
+          {erreur && <p class="avis" role="alert">{erreur}</p>}
           <a class={`bouton ${aVenir ? '' : 'secondaire'}`} href={`#/modifier/${r.id}`}>
             {aVenir ? 'Compléter ou valider' : 'Modifier'}
           </a>
+          {aVenir && (
+            <button class="lien" onClick={annuler} disabled={enCours}>
+              {enCours ? 'Annulation…' : 'Annuler cette rando'}
+            </button>
+          )}
         </footer>
       )}
     </>
@@ -176,21 +188,113 @@ function ChoixSaison({ donnees, valeur, changer }: { donnees: Donnees; valeur: s
 const filtrer = (d: Donnees, saison: string) =>
   recentes(d.randos).filter((r) => !saison || (r.date && saisonDe(r.date, d.debutSaison) === saison));
 
+/** Gardé en mémoire : on retrouve sa recherche en revenant d'une rando. */
+let dernierFiltre = SANS_FILTRE;
+
+function Vues({ vue }: { vue: 'randos' | 'calendrier' }) {
+  return (
+    <>
+      <h1>Toutes les randos</h1>
+      <Segments
+        titre="Affichage"
+        options={[
+          { valeur: 'randos', texte: 'Liste' },
+          { valeur: 'calendrier', texte: 'Calendrier' },
+        ]}
+        valeur={vue}
+        changer={(v) => location.replace(`#/${v}`)}
+      />
+    </>
+  );
+}
+
+export function Liste({ donnees }: { donnees: Donnees }) {
+  const [filtre, setFiltre] = useState(dernierFiltre);
+  const changer = (f: Partial<Filtre>) => {
+    dernierFiltre = { ...filtre, ...f };
+    setFiltre(dernierFiltre);
+  };
+  const randos = filtrerRandos(donnees.randos, filtre, donnees.debutSaison, (r) => nomGuide(donnees, r));
+  const toutes = donnees.randos.filter((r) => r.statut !== 'annulée');
+  const guides = donnees.membres
+    .filter((m) => m.id !== donnees.guide.id && toutes.some((r) => r.idGuide === m.id))
+    .sort((a, b) => nomComplet(a).localeCompare(nomComplet(b), 'fr'));
+  // Un brouillon n'a pas encore eu lieu : ses km ne comptent pas.
+  const km = arrondi(recentes(randos).reduce((s, r) => s + (r.distance ?? 0), 0));
+  const actif = Object.values(filtre).some(Boolean);
+  return (
+    <main>
+      <Vues vue="randos" />
+      <label for="chercher">Chercher</label>
+      <input
+        id="chercher"
+        type="search"
+        autocomplete="off"
+        placeholder="Commune, circuit ou personne"
+        value={filtre.texte}
+        onInput={(e) => changer({ texte: e.currentTarget.value })}
+      />
+      <div class="filtres">
+        <div>
+          <label for="f-guide">Guide</label>
+          <select id="f-guide" value={filtre.guide} onChange={(e) => changer({ guide: e.currentTarget.value })}>
+            <option value="">Tous</option>
+            <option value={donnees.guide.id}>Moi</option>
+            {guides.map((g) => (
+              <option key={g.id} value={g.id}>
+                {nomComplet(g)}
+              </option>
+            ))}
+            {toutes.some((r) => !r.idGuide) && <option value={EXTERIEUR}>Extérieur au club</option>}
+          </select>
+        </div>
+        <div>
+          <label for="f-difficulte">Difficulté</label>
+          <select id="f-difficulte" value={filtre.difficulte} onChange={(e) => changer({ difficulte: e.currentTarget.value })}>
+            <option value="">Toutes</option>
+            {DIFFICULTES.map((d) => (
+              <option key={d} value={d}>
+                {d}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <ChoixSaison donnees={donnees} valeur={filtre.saison} changer={(saison) => changer({ saison })} />
+      <p role="status">
+        {randos.length === 0 ? 'Aucune rando ne correspond.' : `${pluriel(randos.length, 'rando')}, ${km.toLocaleString('fr-FR')} km`}
+      </p>
+      {actif && (
+        <button class="secondaire" onClick={() => changer(SANS_FILTRE)}>
+          Effacer les filtres
+        </button>
+      )}
+      {randos.map((r) => (
+        <Carte key={r.id} donnees={donnees} r={r} />
+      ))}
+    </main>
+  );
+}
+
+let dernierChoix: 'toutes' | 'miennes' = 'toutes';
 const JOURS = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'];
 
 export function Calendrier({ donnees, mois: demande }: { donnees: Donnees; mois: string }) {
   const [jour, setJour] = useState('');
-  const visibles = donnees.randos.filter((r) => r.statut !== 'annulée');
+  const [quelles, setQuelles] = useState(dernierChoix);
+  const visibles = donnees.randos.filter(
+    (r) => r.statut !== 'annulée' && (quelles === 'toutes' || estMienne(r, donnees.guide)),
+  );
   const datees = visibles.filter((r) => r.date).sort((a, b) => a.date.localeCompare(b.date));
   const sansDate = visibles.filter((r) => !r.date);
   const cejour = aujourdhui();
   const actuel = cejour.slice(0, 7);
-  const bornes = [actuel, ...datees.map((r) => r.date.slice(0, 7))].sort();
+  const bornes = [actuel, ...donnees.randos.filter((r) => r.date).map((r) => r.date.slice(0, 7))].sort();
   const mois = /^\d{4}-(0[1-9]|1[0-2])$/.test(demande) ? demande : actuel;
   // Le mois est dans l'adresse : on le retrouve en revenant d'une rando.
   const changer = (n: number) => {
     setJour('');
-    location.replace(`#/randos/${decalerMois(mois, n)}`);
+    location.replace(`#/calendrier/${decalerMois(mois, n)}`);
   };
   const duMois = datees.filter((r) => r.date.startsWith(mois));
   const affichees = jour ? duMois.filter((r) => r.date === jour) : duMois;
@@ -198,7 +302,20 @@ export function Calendrier({ donnees, mois: demande }: { donnees: Donnees; mois:
 
   return (
     <main>
-      <h1>Toutes les randos</h1>
+      <Vues vue="calendrier" />
+      <Segments
+        titre="Randos affichées"
+        options={[
+          { valeur: 'toutes', texte: 'Toutes' },
+          { valeur: 'miennes', texte: 'Les miennes' },
+        ]}
+        valeur={quelles}
+        changer={(v) => {
+          dernierChoix = v;
+          setJour('');
+          setQuelles(v);
+        }}
+      />
       <section class="calendrier">
         <h2 class="surtitre" aria-live="polite">
           {nomMois}
@@ -291,7 +408,7 @@ export function Kilometres({ donnees }: { donnees: Donnees }) {
   const moyenne = randos.length ? Math.round(randos.reduce((s, r) => s + nbPresents(r), 0) / randos.length) : 0;
   return (
     <main>
-      <h1>Kilomètres du club</h1>
+      <h1>Statistiques</h1>
       <ChoixSaison donnees={donnees} valeur={saison} changer={setSaison} />
       <dl class="chiffres">
         <div>
@@ -313,7 +430,7 @@ export function Kilometres({ donnees }: { donnees: Donnees }) {
       </dl>
       {favori && favori[1] > 1 && (
         <p>
-          Lieu le plus visité : <strong>{favori[0]}</strong> ({favori[1]} fois)
+          Commune la plus visitée : <strong>{favori[0]}</strong> ({favori[1]} fois)
         </p>
       )}
       <Graphique bilans={bilanParMois(randos)} />

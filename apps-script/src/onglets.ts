@@ -5,7 +5,7 @@ export const COLONNES = {
     'Alias WhatsApp', 'Est guide', 'Mail', 'Actif',
   ],
   Randos: [
-    'ID', 'Statut', 'Date', 'Lieu', 'Distance km', 'D+', 'D-', 'ID guide', 'Guide extérieur', 'Commentaires',
+    'ID', 'Statut', 'Date', 'Commune', 'Circuit', 'Difficulté', 'Distance km', 'D+', 'D-', 'ID guide', 'Guide extérieur', 'Commentaires',
     'Présents', 'Nb présents', 'Saisi par', 'Modifié le', 'Mail envoyé le',
   ],
   Présences: ['ID rando', 'ID adhérent ou nom d’invité', 'Type', 'Nom affiché'],
@@ -20,7 +20,7 @@ export const EN_TEXTE = ['ID', 'Téléphone', 'Urgence téléphone', 'ID guide',
 export const CASES = ['Est guide', 'Actif'];
 
 const VARIABLES =
-  '{{date}}, {{lieu}}, {{distance}}, {{denivele}}, {{guide}}, {{nb_presents}}, {{presents}}, {{invites}}, {{commentaires}}';
+  '{{date}}, {{lieu}} (commune et circuit), {{commune}}, {{circuit}}, {{difficulte}}, {{distance}}, {{denivele}}, {{guide}}, {{nb_presents}}, {{presents}}, {{invites}}, {{commentaires}}';
 
 export const PARAMETRES: [string, string, string][] = [
   ['Envoi activé', 'non', 'Écrivez « oui » pour que les mails de rando partent. Laissez « non » pendant les essais.'],
@@ -39,6 +39,7 @@ export const PARAMETRES: [string, string, string][] = [
 📍 Lieu : {{lieu}}
 🚶 Distance : {{distance}} km
 ⛰️ Dénivelé : +/- {{denivele}} m
+🥾 Difficulté : {{difficulte}}
 
 Commentaires : {{commentaires}}
 

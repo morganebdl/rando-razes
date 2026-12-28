@@ -145,6 +145,18 @@ button:active,
 a.carte:active {
   transform: scale(0.98);
 }
+.deconnexion {
+  flex: none;
+  width: auto;
+  min-height: 48px;
+  margin: 0 0 0 auto;
+  padding: 0 1rem;
+  font-weight: 600;
+  color: var(--sapin);
+  background: #fff;
+  border-radius: 99rem;
+  box-shadow: var(--ombre);
+}
 .secondaire {
   color: var(--sapin);
   background: var(--sapin-clair);
@@ -261,24 +273,6 @@ button:disabled {
 .carte .manque {
   color: var(--cuir);
   font-weight: 600;
-}
-.raccourcis {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.75rem;
-  margin: 1.25rem 0 1rem;
-}
-.raccourcis a {
-  display: flex;
-  align-items: center;
-  min-height: 4.5rem;
-  padding: 0.75rem 1rem;
-  font-weight: 650;
-  line-height: 1.25;
-  color: var(--sapin);
-  text-decoration: none;
-  background: var(--sapin-clair);
-  border-radius: var(--rayon);
 }
 .avis {
   padding: 0.875rem 1rem;
@@ -553,8 +547,36 @@ th:first-child {
   white-space: nowrap;
 }
 
+.raccourcis {
+  margin-top: 1.75rem;
+}
+.raccourcis a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 3.75rem;
+  font-weight: 650;
+  color: var(--sapin);
+  text-decoration: none;
+}
+.raccourcis a::after {
+  content: '→' / '';
+}
+.filtres {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+.filtres > * {
+  min-width: 0;
+}
+.filtres select {
+  text-overflow: ellipsis;
+}
+
 /* Saisie */
 label,
+legend,
 .titre {
   display: block;
   padding: 0;
@@ -628,6 +650,44 @@ main > .case {
   background: #fff;
   border-radius: var(--rayon);
   box-shadow: var(--ombre);
+}
+fieldset {
+  margin: 0 0 1.125rem;
+  padding: 0;
+  border: 0;
+}
+/* Choix côte à côte, celui retenu est plein. */
+.segments {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  background: #ece5d4;
+  border-radius: var(--rayon);
+}
+.segments label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  margin: 0;
+  border-radius: 0.875rem;
+}
+.segments input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+.segments label:has(:checked) {
+  color: #fff;
+  background: var(--sapin);
+}
+.segments label:has(:focus-visible) {
+  outline: 3px solid var(--cuir);
 }
 /* Reste visible en haut pendant qu'on coche. */
 .compteur {

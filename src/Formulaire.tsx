@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { listerPresents } from '../shared/mail';
 import { nomComplet, normaliser } from '../shared/noms';
 import { ecrireNombre, lireNombre } from '../shared/nombres';
-import type { Accueil, EtatMail, Membre, Presence, Rando } from '../shared/types';
+import { DIFFICULTES, type Accueil, type Difficulte, type EtatMail, type Membre, type Presence, type Rando } from '../shared/types';
 import type { ErreurApi } from './api';
+import { Segments } from './Segments';
 import { aujourdhui, dateLongue, nbPresents, nouvelId, pluriel } from './outils';
 
 export type Appel = <T>(action: string, corps?: Record<string, unknown>) => Promise<T>;
@@ -22,6 +23,8 @@ export function Formulaire({ donnees, rando, appel, fini }: Props) {
   const [id] = useState(() => rando?.id ?? nouvelId());
   const [date, setDate] = useState(rando?.date ?? aujourdhui());
   const [lieu, setLieu] = useState(rando?.lieu ?? '');
+  const [circuit, setCircuit] = useState(rando?.circuit ?? '');
+  const [difficulte, setDifficulte] = useState<Difficulte>(rando?.difficulte ?? '');
   const [idGuide, setIdGuide] = useState(rando ? rando.idGuide || EXTERIEUR : donnees.guide.id);
   const [guideExterieur, setGuideExterieur] = useState(rando?.guideExterieur ?? '');
   const [presences, setPresences] = useState<Presence[]>(rando?.presences ?? []);
@@ -43,6 +46,8 @@ export function Formulaire({ donnees, rando, appel, fini }: Props) {
     statut: 'terminée',
     date,
     lieu: lieu.trim(),
+    circuit: circuit.trim(),
+    difficulte,
     distance: lireNombre(distance),
     denivele: lireNombre(denivele),
     idGuide: idGuide === EXTERIEUR ? '' : idGuide,
@@ -58,7 +63,7 @@ export function Formulaire({ donnees, rando, appel, fini }: Props) {
     const probleme = !b.date
       ? 'Indiquez la date.'
       : !b.lieu
-        ? 'Indiquez le lieu.'
+        ? 'Indiquez la commune.'
         : !b.idGuide && !b.guideExterieur
           ? 'Indiquez le nom du guide.'
           : valider && future
@@ -67,7 +72,9 @@ export function Formulaire({ donnees, rando, appel, fini }: Props) {
             ? 'Indiquez la distance, avec des chiffres seulement. Par exemple : 8,5'
             : denivele.trim() && b.denivele === null
               ? 'Pour la montée, écrivez des chiffres seulement. Par exemple : 250'
-              : '';
+              : valider && !b.difficulte
+                ? 'Choisissez la difficulté.'
+                : '';
     setErreur(probleme);
     if (probleme) return false;
     if ((b.distance ?? 0) > 40 && !confirm(`${distance} km, c’est beaucoup. Est-ce bien la bonne distance ?`)) return false;
@@ -131,6 +138,12 @@ export function Formulaire({ donnees, rando, appel, fini }: Props) {
           <p>
             <strong>{saisie.lieu}</strong>
             <br />
+            {saisie.circuit && (
+              <>
+                Circuit : {saisie.circuit}
+                <br />
+              </>
+            )}
             {dateLongue(date)}
             <br />
             Guide : {l.guide}
@@ -138,6 +151,8 @@ export function Formulaire({ donnees, rando, appel, fini }: Props) {
           <p>
             {ecrireNombre(saisie.distance ?? 0)} km
             {saisie.denivele !== null && `, ${ecrireNombre(saisie.denivele)} m de montée`}
+            <br />
+            Difficulté : {saisie.difficulte}
           </p>
           {saisie.commentaires && <p class="texte">{saisie.commentaires}</p>}
           <h2>{pluriel(total, 'présent')}</h2>
@@ -176,8 +191,10 @@ export function Formulaire({ donnees, rando, appel, fini }: Props) {
         <h1>{!rando ? 'Nouvelle rando' : dejaValidee ? 'Modifier la rando' : 'Compléter la rando'}</h1>
         <label for="date">Date</label>
         <input id="date" type="date" value={date} onInput={(e) => setDate(e.currentTarget.value)} />
-        <label for="lieu">Lieu</label>
+        <label for="lieu">Commune</label>
         <input id="lieu" autocomplete="off" value={lieu} onInput={(e) => setLieu(e.currentTarget.value)} />
+        <label for="circuit">Circuit (facultatif)</label>
+        <input id="circuit" autocomplete="off" value={circuit} onInput={(e) => setCircuit(e.currentTarget.value)} />
         <label for="guide">Guide</label>
         <select id="guide" value={idGuide} onChange={(e) => setIdGuide(e.currentTarget.value)}>
           {guides.map((g) => (
@@ -201,6 +218,13 @@ export function Formulaire({ donnees, rando, appel, fini }: Props) {
         <input id="distance" inputMode="decimal" autocomplete="off" placeholder="Exemple : 8,5" value={distance} onInput={(e) => setDistance(e.currentTarget.value)} />
         <label for="denivele">Montée en mètres (D+)</label>
         <input id="denivele" inputMode="decimal" autocomplete="off" placeholder="Exemple : 250" value={denivele} onInput={(e) => setDenivele(e.currentTarget.value)} />
+        <Segments
+          titre="Difficulté"
+          visible
+          options={DIFFICULTES.map((d) => ({ valeur: d, texte: d }))}
+          valeur={difficulte}
+          changer={setDifficulte}
+        />
         <label for="commentaires">Commentaires (facultatif)</label>
         <textarea id="commentaires" rows={3} value={commentaires} onInput={(e) => setCommentaires(e.currentTarget.value)} />
       </main>

@@ -5,7 +5,7 @@ import { nomComplet } from '../../shared/noms';
 import { peutModifier } from '../../shared/droits';
 import { remplirModele, valeursMail } from '../../shared/mail';
 import { ErreurClaire } from '../../shared/tableau';
-import type { Accueil, Contact, EtatMail, Presence, Rando } from '../../shared/types';
+import { DIFFICULTES, type Accueil, type Contact, type Difficulte, type EtatMail, type Presence, type Rando } from '../../shared/types';
 
 export interface Adherent {
   id: string;
@@ -201,7 +201,11 @@ function lireRando(env: Env, brut: unknown, ancienne: Rando | undefined, guide: 
     throw refus('Cette rando n’a pas encore eu lieu : enregistrez-la en brouillon.');
   }
   const lieu = texte(c.lieu);
-  if (!lieu) throw refus('Indiquez le lieu de la rando.');
+  if (!lieu) throw refus('Indiquez la commune de la rando.');
+  // Absents : la demande vient d'une version plus ancienne du site, on ne les efface pas.
+  const circuit = c.circuit === undefined ? (ancienne?.circuit ?? '') : texte(c.circuit);
+  const difficulte = (c.difficulte === undefined ? (ancienne?.difficulte ?? '') : c.difficulte) as Difficulte;
+  if (difficulte !== '' && !DIFFICULTES.includes(difficulte)) throw refus('Choisissez la difficulté : facile, moyen ou difficile.');
   const idGuide = texte(c.idGuide);
   const guideExterieur = idGuide ? '' : texte(c.guideExterieur);
   if (idGuide ? !adherents.has(idGuide) : !guideExterieur) throw refus('Indiquez le guide de la rando.');
@@ -221,7 +225,7 @@ function lireRando(env: Env, brut: unknown, ancienne: Rando | undefined, guide: 
     }
   }
   return {
-    id, statut, date, lieu, distance, idGuide, guideExterieur,
+    id, statut, date, lieu, circuit, difficulte, distance, idGuide, guideExterieur,
     denivele: nombre(c.denivele, 'Dénivelé'),
     commentaires: texte(c.commentaires, 3000),
     presences: [...presences.values()],

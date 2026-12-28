@@ -156,7 +156,7 @@ export function preparerReprise(): { randos: Rando[]; invites: number } {
     randos: r.randos.map((x) => {
       const h = x.id.match(/^F-(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)/);
       return {
-        id: x.id, statut: x.statut, date: x.date, lieu: x.lieu, distance: x.distance, denivele: x.denivele,
+        id: x.id, statut: x.statut, date: x.date, lieu: x.lieu, circuit: '', difficulte: '' as const, distance: x.distance, denivele: x.denivele,
         idGuide: x.idGuide, guideExterieur: x.guideExterieur, commentaires: x.commentaires,
         presences: r.presences
           .filter((p) => p.idRando === x.id)

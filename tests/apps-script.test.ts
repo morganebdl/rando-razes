@@ -141,7 +141,7 @@ describe('Apps Script sur un faux Sheet', () => {
     await installer();
     const { ecrireRando, lireRandos } = await import('../apps-script/src/sheet');
     const r = {
-      id: 'essai-1234', statut: 'terminée' as const, date: '2026-10-03', lieu: '=Bois', distance: 8.5, denivele: null, idGuide: 'A001',
+      id: 'essai-1234', statut: 'terminée' as const, date: '2026-10-03', lieu: '=Bois', circuit: 'Grand Tour', difficulte: 'Facile' as const, distance: 8.5, denivele: null, idGuide: 'A001',
       guideExterieur: '', commentaires: '+ belle vue', saisiPar: 'Odile Sapinette', mailEnvoyeLe: '',
       presences: [
         { type: 'adhérent' as const, idAdherent: 'A002', nom: 'Firmin Belcaillou' },
@@ -155,7 +155,7 @@ describe('Apps Script sur un faux Sheet', () => {
     ecrireRando(modifiee);
     expect(lireRandos()).toEqual([modifiee, { ...r, id: 'essai-5678' }]);
     expect(onglet('Présences').getLastRow()).toBe(4);
-    expect(onglet('Randos').cases[1]!.slice(10, 12)).toEqual(['Firmin Belcaillou, Odile Sapinette', 2]);
+    expect(onglet('Randos').cases[1]!.slice(12, 14)).toEqual(['Firmin Belcaillou, Odile Sapinette', 2]);
   });
 
   it('installe, puis relance sans doublon ni changement des anciens onglets', async () => {
@@ -208,7 +208,7 @@ describe('Apps Script sur un faux Sheet', () => {
     const m = await installer();
     const { ecrireRando, lireRandos } = await import('../apps-script/src/sheet');
     const anciens = JSON.stringify(feuilles.slice(0, 3).map((f) => f.cases));
-    const saisie = { ...lireRandos()[0]!, id: 'site-0001', statut: 'préparée' as const, date: '2026-12-30', lieu: 'Site', distance: null,
+    const saisie = { ...lireRandos()[0]!, id: 'site-0001', statut: 'préparée' as const, date: '2026-12-30', lieu: 'Site', circuit: '', difficulte: '' as const, distance: null,
       denivele: null, idGuide: 'A001', guideExterieur: '', commentaires: '', saisiPar: 'Odile Sapinette', mailEnvoyeLe: '',
       presences: [{ type: 'adhérent' as const, idAdherent: 'A002', nom: 'Firmin Belcaillou' }] };
     ecrireRando(saisie);
@@ -232,6 +232,24 @@ describe('Apps Script sur un faux Sheet', () => {
     expect(lireRandos()).toContainEqual(corrigee);
     expect(lireRandos()).toContainEqual(saisie);
     expect(JSON.stringify(feuilles.slice(0, 3).map((f) => f.cases))).toBe(anciens);
+  });
+
+  it('ajoute les nouvelles colonnes à un onglet plus ancien, sans rien perdre', async () => {
+    const m = await installer();
+    const { lireRandos } = await import('../apps-script/src/sheet');
+    m.menuReprise();
+    const f = onglet('Randos');
+    const attendu = lireRandos();
+    // Remet l'onglet dans son état d'avant : « Lieu », sans « Circuit » ni « Difficulté ».
+    f.cases = f.cases.map((l) => Array.from({ length: 17 }, (_, i) => l[i] ?? '').filter((_, i) => i !== 4 && i !== 5));
+    f.cases[0]![3] = 'Lieu';
+    expect(lireRandos()).toEqual(attendu);
+    expect(f.cases[0]!.slice(3, 5)).toEqual(['Commune', 'Distance km']);
+    expect(f.cases[0]!.slice(-2)).toEqual(['Circuit', 'Difficulté']);
+    f.cases[1]![16] = 'Moyen';
+    m.menuReprise();
+    expect(lireRandos()[0]!.difficulte).toBe('Moyen');
+    expect(lireRandos()).toHaveLength(2);
   });
 
   it('demande de copier les adhérents avant de reprendre les randos', async () => {

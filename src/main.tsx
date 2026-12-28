@@ -6,7 +6,7 @@ import { appeler, ErreurApi } from './api';
 import { Connexion } from './Connexion';
 import { Contacts } from './Contacts';
 import { Formulaire } from './Formulaire';
-import { Accueil, Calendrier, Detail, Kilometres } from './Pages';
+import { Accueil, Calendrier, Detail, Kilometres, Liste } from './Pages';
 import { garderSession, lireSession, toutEffacer, type Session } from './session';
 import '@fontsource-variable/figtree/index.css';
 import './style.css';
@@ -87,6 +87,12 @@ function Site({ session, sortir }: { session: Session; sortir: (texte?: string) 
     return () => setAvis('');
   }, [chemin[0]]);
 
+  const quitter = async () => {
+    if (!confirm('Se déconnecter de ce téléphone ? Il faudra redonner votre mail pour revenir.')) return;
+    await appeler('deconnexion', { jeton: session.jeton }).catch(() => undefined);
+    sortir();
+  };
+
   const [page = '', id = ''] = chemin;
   const entete = (
     <header class="entete">
@@ -98,6 +104,9 @@ function Site({ session, sortir }: { session: Session; sortir: (texte?: string) 
         <>
           <img src="./logo-480.jpg" alt="" width="48" height="48" />
           <span>Randonneurs du Razès</span>
+          <button class="deconnexion" onClick={quitter}>
+            Déconnexion
+          </button>
         </>
       )}
     </header>
@@ -124,20 +133,16 @@ function Site({ session, sortir }: { session: Session; sortir: (texte?: string) 
     setAvis(texte);
     location.hash = '#/';
   };
-  const quitter = async () => {
-    if (!confirm('Se déconnecter de ce téléphone ? Il faudra redonner votre mail pour revenir.')) return;
-    await appeler('deconnexion', { jeton: session.jeton }).catch(() => undefined);
-    sortir();
-  };
 
   let contenu;
   if (page === 'nouvelle') contenu = <Formulaire key="nouvelle" donnees={donnees} appel={appel} fini={enregistre} />;
   else if (page === 'modifier' && rando && modifiable) contenu = <Formulaire key={id} donnees={donnees} rando={rando} appel={appel} fini={enregistre} />;
   else if (page === 'contacts' && rando) contenu = <Contacts key={id} rando={rando} appel={appel} />;
   else if (page === 'rando' && rando) contenu = <Detail donnees={donnees} rando={rando} appel={appel} fini={enregistre} />;
-  else if (page === 'randos') contenu = <Calendrier donnees={donnees} mois={id} />;
+  else if (page === 'calendrier') contenu = <Calendrier donnees={donnees} mois={id} />;
+  else if (page === 'randos') contenu = <Liste donnees={donnees} />;
   else if (page === 'km') contenu = <Kilometres donnees={donnees} />;
-  else contenu = <Accueil donnees={donnees} avis={avis} quitter={quitter} />;
+  else contenu = <Accueil donnees={donnees} avis={avis} />;
 
   return (
     <>

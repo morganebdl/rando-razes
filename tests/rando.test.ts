@@ -5,7 +5,7 @@ import { saisonDe } from '../shared/saison';
 import { fauxEnv } from './faux-env';
 
 const RANDO = {
-  id: 'rando-0001', statut: 'terminée', date: '2026-12-20', lieu: 'Bois Fictif', distance: 8.5, denivele: 150, idGuide: 'A001',
+  id: 'rando-0001', statut: 'terminée', date: '2026-12-20', lieu: 'Villefictive', circuit: 'Bois Fictif', difficulte: 'Moyen', distance: 8.5, denivele: 150, idGuide: 'A001',
   guideExterieur: '', commentaires: '', presences: [
     { idAdherent: 'A001', nom: '' }, { idAdherent: 'A004', nom: 'nom truqué' }, { idAdherent: 'A004', nom: '' }, { idAdherent: '', nom: 'Basile Fictif' },
   ],
@@ -28,12 +28,22 @@ describe('enregistrer une rando', () => {
     expect(f.mails[0]).toMatchObject({ a: 'secretariat@exemple.fr', cc: 'odile@exemple.fr', objet: 'Rapport de rando du 20/12/2026' });
     expect(f.mails[0]!.corps).toContain('Présents (3) :\nGaston Ravinel\nOdile Sapinette\n');
     expect(f.mails[0]!.corps).toContain('Distance : 8,5 km');
+    expect(f.mails[0]!.corps).toContain('📍 Lieu : Villefictive (Bois Fictif)');
+    expect(f.mails[0]!.corps).toContain('Difficulté : Moyen');
   });
   it('renvoie une correction seulement sur demande', () => {
     const f = pret();
     f.avec('enregistrer_rando', { rando: RANDO });
     f.avec('enregistrer_rando', { rando: { ...RANDO, distance: 9 }, renvoyerMail: true });
     expect(f.mails[1]!.objet).toBe('Correction : Rapport de rando du 20/12/2026');
+  });
+  it('n’efface ni circuit ni difficulté si le site est une ancienne version', () => {
+    const f = pret();
+    f.avec('enregistrer_rando', { rando: RANDO });
+    f.avec('enregistrer_rando', { rando: { ...RANDO, circuit: undefined, difficulte: undefined, distance: 9 } });
+    expect(f.randos[0]).toMatchObject({ circuit: 'Bois Fictif', difficulte: 'Moyen', distance: 9 });
+    f.avec('enregistrer_rando', { rando: { ...RANDO, circuit: '' } });
+    expect(f.randos[0]!.circuit).toBe('');
   });
   it('refuse de modifier la rando d’un autre guide, sauf si on l’a saisie', () => {
     const f = pret();
@@ -70,7 +80,7 @@ describe('enregistrer une rando', () => {
     expect(f.randos).toHaveLength(1);
   });
   it.each([
-    [{ date: '2026-02-31' }], [{ date: '2026-12-29' }], [{ lieu: ' ' }], [{ idGuide: 'A999' }], [{ idGuide: '' }], [{ distance: null }], [{ distance: '8' }],
+    [{ date: '2026-02-31' }], [{ date: '2026-12-29' }], [{ lieu: ' ' }], [{ difficulte: 'Extrême' }], [{ difficulte: null }], [{ idGuide: 'A999' }], [{ idGuide: '' }], [{ distance: null }], [{ distance: '8' }],
     [{ distance: -1 }], [{ id: '=1' }], [{ statut: 'x' }], [{ presences: [{ idAdherent: 'A999' }] }],
   ])('refuse %o', (faux) => {
     const f = pret();

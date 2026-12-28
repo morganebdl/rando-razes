@@ -3,7 +3,7 @@ import { ErreurClaire } from './tableau';
 import type { Rando } from './types';
 
 export const VARIABLES = [
-  'date', 'lieu', 'distance', 'denivele', 'guide', 'nb_presents', 'presents', 'invites', 'commentaires',
+  'date', 'lieu', 'commune', 'circuit', 'difficulte', 'distance', 'denivele', 'guide', 'nb_presents', 'presents', 'invites', 'commentaires',
 ] as const;
 
 export const dateFr = (iso: string) => iso.split('-').reverse().join('/');
@@ -23,7 +23,11 @@ export function valeursMail(r: Rando, nomDe: (id: string) => string): Record<str
   const l = listerPresents(r, nomDe);
   return {
     date: dateFr(r.date),
-    lieu: r.lieu,
+    // « lieu » réunit les deux : les modèles déjà écrits montrent le circuit sans être modifiés.
+    lieu: r.circuit ? `${r.lieu} (${r.circuit})` : r.lieu,
+    commune: r.lieu,
+    circuit: r.circuit || 'non renseigné',
+    difficulte: r.difficulte || 'non renseignée',
     distance: r.distance === null ? 'non renseigné' : ecrireNombre(r.distance),
     denivele: r.denivele === null ? 'non renseigné' : ecrireNombre(r.denivele),
     guide: l.guide,
