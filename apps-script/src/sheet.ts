@@ -6,7 +6,7 @@ import { listerPresents } from '../../shared/mail';
 import type { Difficulte, Presence, Rando, Statut } from '../../shared/types';
 import type { Adherent } from './api';
 import { sousVerrou } from './verrou';
-import { CASES, COLONNES, EN_TEXTE, PARAMETRES, type Onglet } from './onglets';
+import { COLONNES, type Onglet } from './onglets';
 
 type Feuille = GoogleAppsScript.Spreadsheet.Sheet;
 export interface Ligne {
@@ -55,35 +55,6 @@ export function journal(qui: string, action: string, detail: string): void {
   feuille('Journal').appendRow([new Date(), neutraliser(qui), action, neutraliser(detail.slice(0, 500))]);
 }
 
-/** Crée les onglets absents. Ne touche jamais à un onglet qui existe déjà. */
-export function creerOnglets(): string[] {
-  const crees: string[] = [];
-  for (const nom of Object.keys(COLONNES) as Onglet[]) {
-    if (classeur().getSheetByName(nom)) continue;
-    const f = classeur().insertSheet(nom, classeur().getNumSheets());
-    const colonnes: readonly string[] = COLONNES[nom];
-    const hauteur = f.getMaxRows() - 1;
-    colonnes.forEach((c, i) => {
-      const plage = f.getRange(2, i + 1, hauteur, 1);
-      if (EN_TEXTE.includes(c)) plage.setNumberFormat('@');
-      if (CASES.includes(c)) f.getRange(2, i + 1, Math.min(hauteur, 300), 1).insertCheckboxes();
-      if (c === 'Date') plage.setNumberFormat(nom === 'Journal' ? 'dd/mm/yyyy hh:mm' : 'dd/mm/yyyy');
-    });
-    f.getRange(1, 1, 1, colonnes.length)
-      .setValues([[...colonnes]])
-      .setFontWeight('bold')
-      .setBackground('#084626')
-      .setFontColor('#ffffff');
-    f.setFrozenRows(1);
-    if (nom === 'Paramètres') {
-      f.getRange(2, 1, PARAMETRES.length, 3).setNumberFormat('@').setValues(PARAMETRES).setWrap(true).setVerticalAlignment('top');
-      f.setColumnWidth(1, 180).setColumnWidth(2, 460).setColumnWidth(3, 420);
-    }
-    crees.push(nom);
-  }
-  return crees;
-}
-
 function lignesAdherents() {
   const { index, lignes } = lireFeuille(feuille('Adhérents'), COLONNES.Adhérents);
   return { index, remplies: lignes.filter((l) => l.textes.Nom || l.textes.Prénom) };
@@ -127,26 +98,6 @@ const enIso = (v: unknown, format: string) =>
   v instanceof Date ? Utilities.formatDate(v, classeur().getSpreadsheetTimeZone(), format) : '';
 const enNombre = (v: unknown) => (typeof v === 'number' ? v : lireNombre(String(v ?? '')));
 
-/** Lit « Randos », en ajoutant d'abord les colonnes apparues depuis la création de l'onglet. */
-function lireOngletRandos() {
-  const f = feuille('Randos');
-  try {
-    return lireFeuille(f, COLONNES.Randos);
-  } catch (e) {
-    if (!(e instanceof ErreurClaire)) throw e;
-    sousVerrou(() => {
-      const entetes = () => (f.getRange(1, 1, 1, Math.max(1, f.getLastColumn())).getDisplayValues()[0] ?? []).map(normaliser);
-      const ancienne = entetes().indexOf('lieu');
-      if (ancienne >= 0 && !entetes().includes('commune')) f.getRange(1, ancienne + 1).setValue('Commune');
-      for (const c of ['Circuit', 'Difficulté']) {
-        if (entetes().includes(normaliser(c))) continue;
-        f.getRange(1, f.getLastColumn() + 1).setValue(c).setFontWeight('bold').setBackground('#084626').setFontColor('#ffffff');
-      }
-    });
-    return lireFeuille(f, COLONNES.Randos);
-  }
-}
-
 export function lireRandos(): Rando[] {
   const presences = new Map<string, Presence[]>();
   for (const { textes: t } of lireFeuille(feuille('Présences'), COLONNES.Présences).lignes) {
@@ -158,7 +109,7 @@ export function lireRandos(): Rando[] {
       : { type: 'adhérent', idAdherent: t[CLE_PRESENCE]!, nom: t['Nom affiché']! };
     presences.set(id, [...(presences.get(id) ?? []), p]);
   }
-  return lireOngletRandos()
+  return lireFeuille(feuille('Randos'), COLONNES.Randos)
     .lignes.filter((l) => l.textes.ID)
     .map(({ textes: t, valeurs: v }) => ({
       id: t.ID!,
@@ -215,7 +166,7 @@ const valeursPresences = (r: Rando) =>
 export function ecrireRando(r: Rando): void {
   const valeurs = valeursRando(r, nomsParId());
   const f = feuille('Randos');
-  const { index, lignes } = lireOngletRandos();
+  const { index, lignes } = lireFeuille(f, COLONNES.Randos);
   const deja = lignes.find((l) => l.textes.ID === r.id);
   if (deja) {
     for (const [c, v] of Object.entries(valeurs)) f.getRange(deja.numero, index[c]! + 1).setValue(neutraliser(v));
@@ -237,27 +188,4 @@ function supprimerLignes(f: Feuille, numeros: number[]): void {
     while (restants[0] === debut - 1) debut = restants.shift()!;
     f.deleteRows(debut, fin - debut + 1);
   }
-}
-
-/**
- * Écrit les randos reprises de l'ancien formulaire. Relançable : remplace les lignes déjà reprises,
- * sauf celles modifiées depuis sur le site (« Modifié le » rempli), qui ne sont jamais touchées.
- */
-export function ecrireReprise(randos: Rando[]): { ecrites: Rando[]; gardees: number } {
-  const noms = nomsParId();
-  const f = feuille('Randos');
-  const existantes = lireOngletRandos().lignes.filter((l) => l.textes.ID);
-  // Absents de l'ancien formulaire : ce qui a été complété dans le Sheet est conservé.
-  const complements = new Map(existantes.map((l) => [l.textes.ID!, { Circuit: l.textes.Circuit, Difficulté: l.textes.Difficulté }]));
-  const modifiees = new Set(existantes.filter((l) => l.textes['Modifié le']).map((l) => l.textes.ID!));
-  const ecrites = randos.filter((r) => !modifiees.has(r.id));
-  const ids = new Set(ecrites.map((r) => r.id));
-  const p = feuille('Présences');
-  const presences = lireFeuille(p, COLONNES.Présences).lignes;
-
-  supprimerLignes(f, existantes.filter((l) => ids.has(l.textes.ID!)).map((l) => l.numero));
-  supprimerLignes(p, presences.filter((l) => ids.has(l.textes['ID rando']!)).map((l) => l.numero));
-  ajouter('Randos', ecrites.map((r) => ({ ...valeursRando(r, noms), ...complements.get(r.id), 'Modifié le': '' })), 'ID');
-  ajouter('Présences', ecrites.flatMap(valeursPresences), 'ID rando');
-  return { ecrites, gardees: randos.length - ecrites.length };
 }

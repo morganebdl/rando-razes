@@ -202,9 +202,8 @@ function lireRando(env: Env, brut: unknown, ancienne: Rando | undefined, guide: 
   }
   const lieu = texte(c.lieu);
   if (!lieu) throw refus('Indiquez la commune de la rando.');
-  // Absents : la demande vient d'une version plus ancienne du site, on ne les efface pas.
-  const circuit = c.circuit === undefined ? (ancienne?.circuit ?? '') : texte(c.circuit);
-  const difficulte = (c.difficulte === undefined ? (ancienne?.difficulte ?? '') : c.difficulte) as Difficulte;
+  const circuit = texte(c.circuit);
+  const difficulte = texte(c.difficulte) as Difficulte;
   if (difficulte !== '' && !DIFFICULTES.includes(difficulte)) throw refus('Choisissez la difficulté : facile, moyen ou difficile.');
   const idGuide = texte(c.idGuide);
   const guideExterieur = idGuide ? '' : texte(c.guideExterieur);

@@ -37,14 +37,6 @@ describe('enregistrer une rando', () => {
     f.avec('enregistrer_rando', { rando: { ...RANDO, distance: 9 }, renvoyerMail: true });
     expect(f.mails[1]!.objet).toBe('Correction : Rapport de rando du 20/12/2026');
   });
-  it('n’efface ni circuit ni difficulté si le site est une ancienne version', () => {
-    const f = pret();
-    f.avec('enregistrer_rando', { rando: RANDO });
-    f.avec('enregistrer_rando', { rando: { ...RANDO, circuit: undefined, difficulte: undefined, distance: 9 } });
-    expect(f.randos[0]).toMatchObject({ circuit: 'Bois Fictif', difficulte: 'Moyen', distance: 9 });
-    f.avec('enregistrer_rando', { rando: { ...RANDO, circuit: '' } });
-    expect(f.randos[0]!.circuit).toBe('');
-  });
   it('refuse de modifier la rando d’un autre guide, sauf si on l’a saisie', () => {
     const f = pret();
     const autre = { ...RANDO, id: 'rando-0002', idGuide: 'A002', saisiPar: 'Firmin Belcaillou', mailEnvoyeLe: 'x', distance: 5 } as never;
@@ -80,7 +72,7 @@ describe('enregistrer une rando', () => {
     expect(f.randos).toHaveLength(1);
   });
   it.each([
-    [{ date: '2026-02-31' }], [{ date: '2026-12-29' }], [{ lieu: ' ' }], [{ difficulte: 'Extrême' }], [{ difficulte: null }], [{ idGuide: 'A999' }], [{ idGuide: '' }], [{ distance: null }], [{ distance: '8' }],
+    [{ date: '2026-02-31' }], [{ date: '2026-12-29' }], [{ lieu: ' ' }], [{ difficulte: 'Extrême' }], [{ idGuide: 'A999' }], [{ idGuide: '' }], [{ distance: null }], [{ distance: '8' }],
     [{ distance: -1 }], [{ id: '=1' }], [{ statut: 'x' }], [{ presences: [{ idAdherent: 'A999' }] }],
   ])('refuse %o', (faux) => {
     const f = pret();

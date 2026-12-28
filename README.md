@@ -1,6 +1,6 @@
 # Site des guides : Les Randonneurs du Razès et du Limouxin
 
-Le site (dossier `src/`) est publié sur GitHub Pages. Il parle à un Apps Script (`apps-script/`), qui lit et écrit dans le Google Sheet du club. Les règles communes (noms, nombres, km, reprise) sont dans `shared/`.
+Le site (dossier `src/`) est publié sur GitHub Pages. Il parle à un Apps Script (`apps-script/`), qui lit et écrit dans le Google Sheet du club. Les règles communes (noms, nombres, km, droits) sont dans `shared/`.
 
 **Ce dépôt est public.** N'y mettez jamais de donnée réelle : ni nom, ni mail, ni capture. Les adhérents des tests sont fictifs.
 
@@ -15,34 +15,30 @@ La démo s'ouvre directement, avec un club et des randos fictifs. Rien n'est rel
 
 Vérifications : `npm run typecheck`, `npm test`, `npm run build`.
 
-## Installer l'API sur une copie du Sheet
+## Installer l'API
 
-1. Dans Google Sheets : Fichier > Créer une copie. Google peut aussi copier le formulaire : ne le diffusez pas.
-2. Dans **la copie** : Extensions > Apps Script > Paramètres du projet, puis copiez l'ID du script.
-3. Activez l'API Apps Script sur <https://script.google.com/home/usersettings>.
-4. Créez `.clasp.json` à la racine (il est ignoré par git) :
+Le Sheet doit contenir les onglets `Adhérents`, `Randos`, `Présences`, `Paramètres` et `Journal`. Leurs colonnes sont listées dans `apps-script/src/onglets.ts` ; leur ordre est libre. Les autres onglets ne sont ni lus ni modifiés.
 
-   ```json
-   { "scriptId": "ID_DU_SCRIPT_DE_LA_COPIE", "rootDir": "apps-script/dist" }
-   ```
+Tout se fait avec le compte Google du club : l'application s'exécute avec le compte qui la déploie, et c'est lui qui envoie les mails.
 
-5. Envoyez le code. **Cette commande remplace le script existant : vérifiez que l'ID est bien celui de la copie.**
+1. Activez l'API Apps Script sur <https://script.google.com/home/usersettings>.
+2. Connectez-vous : `npx clasp --user club login`.
+3. Créez un script lié au Sheet, à part des scripts qui existent déjà. `.clasp.json` est ignoré par git.
 
    ```sh
-   npx clasp login
-   npm run api:push
+   npx clasp --user club create-script --title "Site des guides" --parentId ID_DU_SHEET --rootDir apps-script/dist
+   npm run build:api
+   npx clasp --user club push --force
    ```
 
-6. Rechargez la copie du Sheet. Dans le menu « Rando », lancez les installations 1, 2 et 3. Google demande une autorisation la première fois.
-7. Créez le déploiement, une seule fois :
+4. Rechargez le Sheet, puis lancez Rando > Vérifier les réglages. Google demande une autorisation la première fois.
+5. Créez le déploiement, une seule fois :
 
    ```sh
-   npx clasp create-deployment -d "Site des guides"
+   npx clasp --user club create-deployment -d "Site des guides"
    ```
 
    L'adresse de l'API est `https://script.google.com/macros/s/ID_DU_DEPLOIEMENT/exec`.
-
-L'application s'exécute avec le compte qui la déploie : c'est lui qui envoie les mails.
 
 ### Mettre à jour l'API
 
@@ -50,7 +46,7 @@ Mettez à jour le déploiement existant. En créer un autre changerait l'adresse
 
 ```sh
 npm run api:push
-npx clasp update-deployment ID_DU_DEPLOIEMENT -d "Description"
+npx clasp --user club update-deployment ID_DU_DEPLOIEMENT -d "Description"
 ```
 
 ## Publier le site
@@ -59,7 +55,3 @@ npx clasp update-deployment ID_DU_DEPLOIEMENT -d "Description"
 2. Settings > Pages > Source : « GitHub Actions ».
 3. Settings > Secrets and variables > Actions > Variables : ajoutez `VITE_API_URL` avec l'adresse de l'API. Elle n'est pas secrète : le serveur vérifie la session à chaque action.
 4. Chaque envoi sur `main` lance les tests, puis publie le site.
-
-## Reprise de l'historique
-
-« Rapport de reprise (à blanc) » n'écrit que dans les onglets `Reprise - à vérifier` et `Reprise - km`. Remplissez « Votre décision » (`ok`, `ignorer`, `invité`, un nom ou un nombre), puis relancez : les décisions sont conservées et les km recalculés.

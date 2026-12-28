@@ -1,8 +1,42 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { Adherent, Env } from '../apps-script/src/api';
-import { PARAMETRES } from '../apps-script/src/onglets';
 import { normaliser } from '../shared/noms';
 import type { Rando } from '../shared/types';
+
+/** Réglages comme dans l'onglet « Paramètres ». */
+const VARIABLES =
+  '{{date}}, {{lieu}} (commune et circuit), {{commune}}, {{circuit}}, {{difficulte}}, {{distance}}, {{denivele}}, {{guide}}, {{nb_presents}}, {{presents}}, {{invites}}, {{commentaires}}';
+
+const PARAMETRES: [string, string, string][] = [
+  ['Envoi activé', 'non', 'Écrivez « oui » pour que les mails de rando partent. Laissez « non » pendant les essais.'],
+  ['Destinataires', '', 'Adresses qui reçoivent chaque compte rendu, séparées par des virgules.'],
+  ['Copies', '', 'Adresses en copie, séparées par des virgules. Peut rester vide.'],
+  ['Guide en copie', 'oui', '« oui » : le guide de la rando reçoit aussi le mail.'],
+  ['Nom de l’expéditeur', 'Les Randonneurs du Razès et du Limouxin', 'Nom affiché dans la boîte mail de ceux qui reçoivent.'],
+  ['Objet', 'Rapport de rando du {{date}}', `Objet du mail. Mots remplacés automatiquement : ${VARIABLES}`],
+  [
+    'Corps du mail',
+    `Liste des personnes présentes à la rando du {{date}} à {{lieu}}
+
+👣 Animateur : {{guide}}
+
+📅 Date : {{date}}
+📍 Lieu : {{lieu}}
+🚶 Distance : {{distance}} km
+⛰️ Dénivelé : +/- {{denivele}} m
+🥾 Difficulté : {{difficulte}}
+
+Commentaires : {{commentaires}}
+
+👥 Présents ({{nb_presents}}) :
+{{presents}}
+
+Invités :
+{{invites}}`,
+    `Texte du mail. Mots remplacés automatiquement : ${VARIABLES}`,
+  ],
+  ['Début de saison', '01/09', 'Jour et mois où commence une saison. Sert à classer les randos dans l’historique.'],
+];
 
 /** Adhérents entièrement fictifs. */
 export const FICTIFS: Adherent[] = [

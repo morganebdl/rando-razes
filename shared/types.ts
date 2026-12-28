@@ -1,7 +1,7 @@
 export type Statut = 'préparée' | 'terminée' | 'annulée';
 
 export const DIFFICULTES = ['Facile', 'Moyen', 'Difficile'] as const;
-/** Vide : non renseignée, comme dans les randos de l'ancien formulaire. */
+/** Vide : non renseignée (brouillons, randos d'avant le site). */
 export type Difficulte = (typeof DIFFICULTES)[number] | '';
 
 export interface Presence {

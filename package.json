@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit",
     "build": "vite build",
     "build:api": "node scripts/build-api.mjs",
-    "api:push": "npm run build:api && clasp push --force"
+    "api:push": "npm run build:api && clasp --user club push --force"
   },
   "dependencies": {
     "@fontsource-variable/figtree": "^6.0.0",
