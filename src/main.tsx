@@ -1,5 +1,5 @@
 import { render } from 'preact';
-import { useCallback, useEffect, useState } from 'preact/hooks';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { peutModifier } from '../shared/droits';
 import type { Accueil as Donnees, Rando } from '../shared/types';
 import { appeler, ErreurApi } from './api';
@@ -9,6 +9,7 @@ import { Formulaire } from './Formulaire';
 import { Accueil, Calendrier, Detail, Kilometres, Liste } from './Pages';
 import { formulaire } from './outils';
 import { garderSession, lireSession, toutEffacer, type Session } from './session';
+import { nouvelleVersion } from './version';
 import '@fontsource-variable/figtree/index.css';
 import './style.css';
 
@@ -74,6 +75,25 @@ function Site({ session, sortir }: { session: Session; sortir: (texte?: string) 
     }
   }, [appel]);
 
+  // Une appli ouverte par son raccourci n'a pas de bouton pour recharger : on le fait quand on y revient.
+  const enregistrements = useRef(0);
+  const actualiser = useCallback(async () => {
+    if (formulaire.modifie) return;
+    const avant = enregistrements.current;
+    if ((await nouvelleVersion()) && !formulaire.modifie) return location.reload();
+    const lues = await appel<Donnees>('accueil');
+    // Une rando enregistrée entre-temps manquerait dans cette réponse.
+    if (avant === enregistrements.current) setDonnees(lues);
+  }, [appel]);
+
+  useEffect(() => {
+    const retour = () => {
+      if (document.visibilityState === 'visible') actualiser().catch(() => undefined);
+    };
+    document.addEventListener('visibilitychange', retour);
+    return () => document.removeEventListener('visibilitychange', retour);
+  }, [actualiser]);
+
   useEffect(() => {
     void charger();
     const change = () => {
@@ -136,6 +156,7 @@ function Site({ session, sortir }: { session: Session; sortir: (texte?: string) 
   const rando = donnees.randos.find((r) => r.id === id);
   const modifiable = rando && peutModifier(rando, donnees.guide);
   const enregistre = (r: Rando, texte: string) => {
+    enregistrements.current++;
     setDonnees({ ...donnees, randos: [...donnees.randos.filter((x) => x.id !== r.id), r] });
     setAvis(texte);
     location.hash = '#/';

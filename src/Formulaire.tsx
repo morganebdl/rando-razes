@@ -103,6 +103,7 @@ export function Formulaire({ donnees, rando, appel, fini }: Props) {
   };
 
   const enregistrer = async (statut: 'préparée' | 'terminée') => {
+    formulaire.modifie = true;
     setEnCours(true);
     setErreur('');
     try {
