@@ -138,7 +138,7 @@ export function Detail({ donnees, rando: r, appel, fini }: { donnees: Donnees; r
           </dl>
         )}
         {r.commentaires && <p class="texte">{r.commentaires}</p>}
-        <a class="bouton urgence" href={`#/contacts/${r.id}`}>
+        <a class="bouton urgence doux" href={`#/contacts/${r.id}`}>
           Contacts d’urgence
         </a>
         <h2>{pluriel(nbPresents(r), aVenir ? 'participant' : 'présent')}</h2>
@@ -159,7 +159,7 @@ export function Detail({ donnees, rando: r, appel, fini }: { donnees: Donnees; r
             {aVenir ? 'Compléter ou valider' : 'Modifier'}
           </a>
           {aVenir && (
-            <button class="lien" onClick={annuler} disabled={enCours}>
+            <button class="danger" onClick={annuler} disabled={enCours}>
               {enCours ? 'Annulation…' : 'Annuler cette rando'}
             </button>
           )}
@@ -210,6 +210,7 @@ function Vues({ vue }: { vue: 'randos' | 'calendrier' }) {
 
 export function Liste({ donnees }: { donnees: Donnees }) {
   const [filtre, setFiltre] = useState(dernierFiltre);
+  const [ouvert, setOuvert] = useState(false);
   const changer = (f: Partial<Filtre>) => {
     dernierFiltre = { ...filtre, ...f };
     setFiltre(dernierFiltre);
@@ -221,7 +222,7 @@ export function Liste({ donnees }: { donnees: Donnees }) {
     .sort((a, b) => nomComplet(a).localeCompare(nomComplet(b), 'fr'));
   // Un brouillon n'a pas encore eu lieu : ses km ne comptent pas.
   const km = arrondi(recentes(randos).reduce((s, r) => s + (r.distance ?? 0), 0));
-  const actif = Object.values(filtre).some(Boolean);
+  const nbFiltres = [filtre.guide, filtre.difficulte, filtre.saison].filter(Boolean).length;
   return (
     <main>
       <Vues vue="randos" />
@@ -234,38 +235,49 @@ export function Liste({ donnees }: { donnees: Donnees }) {
         value={filtre.texte}
         onInput={(e) => changer({ texte: e.currentTarget.value })}
       />
-      <div class="filtres">
-        <div>
-          <label for="f-guide">Guide</label>
-          <select id="f-guide" value={filtre.guide} onChange={(e) => changer({ guide: e.currentTarget.value })}>
-            <option value="">Tous</option>
-            <option value={donnees.guide.id}>Moi</option>
-            {guides.map((g) => (
-              <option key={g.id} value={g.id}>
-                {nomComplet(g)}
-              </option>
-            ))}
-            {toutes.some((r) => !r.idGuide) && <option value={EXTERIEUR}>Extérieur au club</option>}
-          </select>
-        </div>
-        <div>
-          <label for="f-difficulte">Difficulté</label>
-          <select id="f-difficulte" value={filtre.difficulte} onChange={(e) => changer({ difficulte: e.currentTarget.value })}>
-            <option value="">Toutes</option>
-            {DIFFICULTES.map((d) => (
-              <option key={d} value={d}>
-                {d}
-              </option>
-            ))}
-          </select>
-        </div>
+      <div class="bilan">
+        <p role="status">
+          {randos.length === 0
+            ? 'Aucune rando ne correspond.'
+            : `${pluriel(randos.length, 'rando')}, ${km.toLocaleString('fr-FR')} km`}
+        </p>
+        <button class="secondaire" aria-expanded={ouvert} onClick={() => setOuvert(!ouvert)}>
+          {nbFiltres ? `Filtrer (${nbFiltres})` : 'Filtrer'}
+        </button>
       </div>
-      <ChoixSaison donnees={donnees} valeur={filtre.saison} changer={(saison) => changer({ saison })} />
-      <p role="status">
-        {randos.length === 0 ? 'Aucune rando ne correspond.' : `${pluriel(randos.length, 'rando')}, ${km.toLocaleString('fr-FR')} km`}
-      </p>
-      {actif && (
-        <button class="secondaire" onClick={() => changer(SANS_FILTRE)}>
+      {ouvert && (
+        <div class="panneau">
+          <div class="filtres">
+            <div>
+              <label for="f-guide">Guide</label>
+              <select id="f-guide" value={filtre.guide} onChange={(e) => changer({ guide: e.currentTarget.value })}>
+                <option value="">Tous</option>
+                <option value={donnees.guide.id}>Moi</option>
+                {guides.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {nomComplet(g)}
+                  </option>
+                ))}
+                {toutes.some((r) => !r.idGuide) && <option value={EXTERIEUR}>Extérieur au club</option>}
+              </select>
+            </div>
+            <div>
+              <label for="f-difficulte">Difficulté</label>
+              <select id="f-difficulte" value={filtre.difficulte} onChange={(e) => changer({ difficulte: e.currentTarget.value })}>
+                <option value="">Toutes</option>
+                {DIFFICULTES.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <ChoixSaison donnees={donnees} valeur={filtre.saison} changer={(saison) => changer({ saison })} />
+        </div>
+      )}
+      {nbFiltres > 0 && (
+        <button class="lien" onClick={() => changer({ ...SANS_FILTRE, texte: filtre.texte })}>
           Effacer les filtres
         </button>
       )}
@@ -305,6 +317,7 @@ export function Calendrier({ donnees, mois: demande }: { donnees: Donnees; mois:
       <Vues vue="calendrier" />
       <Segments
         titre="Randos affichées"
+        discret
         options={[
           { valeur: 'toutes', texte: 'Toutes' },
           { valeur: 'miennes', texte: 'Les miennes' },

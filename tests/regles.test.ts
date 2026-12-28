@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bilanParMois, casesDuMois, decalerMois, hautAxe } from '../shared/calendrier';
+import { bilanParMois, casesDuMois, decalerMois, graduations } from '../shared/calendrier';
 import { estMienne } from '../shared/droits';
 import { EXTERIEUR, filtrerRandos, SANS_FILTRE } from '../shared/filtre';
 import { kmParAdherent } from '../shared/km';
@@ -103,7 +103,10 @@ describe('bilan par mois', () => {
     ])).toEqual([{ mois: '2026-11', randos: 3, km: 5.3 }, { mois: '2026-12', randos: 0, km: 0 }, { mois: '2027-01', randos: 1, km: 10.1 }]);
     expect(bilanParMois([])).toEqual([]);
   });
-  it.each([[0, 1], [7.5, 8], [10, 10], [41, 60], [99, 100], [123, 200]])('axe pour %s', (max, haut) => expect(hautAxe(max)).toBe(haut));
+  it.each([
+    [0, [0, 1]], [7.5, [0, 2, 4, 6]], [10, [0, 5, 10]], [41, [0, 10, 20, 30, 40]], [99, [0, 20, 40, 60, 80]],
+    [101, [0, 50, 100]], [123, [0, 50, 100]], [420, [0, 100, 200, 300, 400]],
+  ])('graduations pour %s km', (max, reperes) => expect(graduations(max)).toEqual(reperes));
 });
 
 it('« mes randos » : celles que je guide et mes brouillons pour d’autres', () => {

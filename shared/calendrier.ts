@@ -34,8 +34,10 @@ export function bilanParMois(randos: { date: string; distance: number | null }[]
   return bilans;
 }
 
-/** Haut de l'axe : une valeur ronde juste au-dessus du maximum, facile à couper en deux. */
-export function hautAxe(max: number): number {
-  const base = 10 ** Math.floor(Math.log10(Math.max(max, 1)));
-  return [1, 2, 4, 6, 8, 10].map((n) => n * base).find((n) => n >= max) ?? 10 * base;
+/** Graduations rondes, de 0 jusqu'au maximum sans le dépasser : la plus haute barre remplit le graphique. */
+export function graduations(max: number): number[] {
+  const m = Math.max(max, 1);
+  const base = 10 ** Math.floor(Math.log10(m));
+  const pas = Math.max(1, [0.2, 0.5, 1, 2].map((n) => n * base).find((n) => m / n < 5)!);
+  return Array.from({ length: Math.floor(m / pas) + 1 }, (_, i) => i * pas);
 }

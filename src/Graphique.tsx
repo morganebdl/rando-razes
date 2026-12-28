@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { hautAxe, type BilanMois } from '../shared/calendrier';
+import { graduations, type BilanMois } from '../shared/calendrier';
 import { pluriel } from './outils';
 
 const nomMois = (m: string) => new Date(`${m}-01T12:00:00`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
@@ -11,7 +11,8 @@ export function Graphique({ bilans }: { bilans: BilanMois[] }) {
   const cadre = useRef<HTMLDivElement>(null);
   const defilement = useRef<HTMLDivElement>(null);
   const bulle = useRef<HTMLDivElement>(null);
-  const haut = hautAxe(Math.max(...bilans.map((b) => b.km)));
+  const haut = Math.max(1, ...bilans.map((b) => b.km));
+  const reperes = graduations(haut);
   const bilan = bilans.find((b) => b.mois === choisi);
 
   // Sur plusieurs années, le graphique défile : on ouvre sur les mois récents.
@@ -52,12 +53,19 @@ export function Graphique({ bilans }: { bilans: BilanMois[] }) {
       <p>Touchez un mois pour voir le détail.</p>
       <div class="cadre" ref={cadre}>
         <div class="axe" aria-hidden="true">
-          {[haut, haut / 2, 0].map((v) => (
-            <span key={v}>{v.toLocaleString('fr-FR')}</span>
+          {reperes.map((v) => (
+            <span key={v} style={{ bottom: `${(v / haut) * 100}%` }}>
+              {v.toLocaleString('fr-FR')}
+            </span>
           ))}
         </div>
         <div class="defilement" ref={defilement} onScroll={() => setChoisi('')}>
           <div class={`barres ${choisi ? 'choix' : ''}`}>
+            <div class="reperes" aria-hidden="true">
+              {reperes.slice(1).map((v) => (
+                <span key={v} style={{ bottom: `${(v / haut) * 100}%` }} />
+              ))}
+            </div>
             {bilans.map((b) => (
               <button
                 key={b.mois}

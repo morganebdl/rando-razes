@@ -161,7 +161,8 @@ a.carte:active {
   color: var(--sapin);
   background: var(--sapin-clair);
 }
-.urgence {
+.urgence,
+.danger {
   background: var(--rouge);
 }
 .urgence.doux {
@@ -412,20 +413,19 @@ button:disabled {
 }
 .axe {
   flex: none;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
+  display: grid;
   height: var(--hauteur);
   font-size: 1.125rem;
   line-height: 1;
   text-align: right;
   color: var(--doux);
 }
-.axe span:first-child {
-  margin-top: -0.5rem;
-}
-.axe span:last-child {
-  margin-bottom: -0.5rem;
+/* Tous dans la même case, pour que la colonne garde la largeur du plus long. */
+.axe span {
+  position: relative;
+  grid-area: 1 / 1;
+  align-self: end;
+  transform: translateY(50%);
 }
 .defilement {
   flex: 1;
@@ -436,8 +436,17 @@ button:disabled {
   display: flex;
   min-width: 100%;
   width: max-content;
-  background: linear-gradient(var(--trait), var(--trait)) 0 0 / 100% 1px no-repeat,
-    linear-gradient(var(--trait), var(--trait)) 0 calc(var(--hauteur) / 2) / 100% 1px no-repeat;
+  position: relative;
+}
+.reperes {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--hauteur);
+}
+.reperes span {
+  position: absolute;
+  inset-inline: 0;
+  border-top: 1px solid var(--trait);
 }
 .barres button {
   flex: 1;
@@ -459,6 +468,7 @@ button:disabled {
   color: var(--nuit);
 }
 .colonne {
+  position: relative;
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -688,6 +698,38 @@ fieldset {
 }
 .segments label:has(:focus-visible) {
   outline: 3px solid var(--cuir);
+}
+.discrets {
+  display: flex;
+  padding: 0;
+  background: none;
+}
+.discrets label {
+  padding: 0 1rem;
+  color: var(--doux);
+}
+.discrets label:has(:checked) {
+  color: var(--sapin);
+  background: #e1eee4;
+}
+.bilan {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0.75rem 0;
+}
+.bilan p {
+  margin: 0;
+}
+.bilan button {
+  flex: none;
+  width: auto;
+  margin: 0;
+  padding: 0 1.25rem;
+}
+.panneau {
+  margin-bottom: 0.75rem;
 }
 /* Reste visible en haut pendant qu'on coche. */
 .compteur {
