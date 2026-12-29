@@ -126,6 +126,20 @@ img {
   box-shadow: var(--ombre);
 }
 
+/* Tirer la page d'accueil pour la mettre à jour */
+.tirer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  margin: 0;
+  text-align: center;
+  color: var(--doux);
+}
+p.tirer:not(:empty) {
+  padding: 0.5rem 1.25rem;
+}
+
 /* Boutons */
 button,
 .bouton {
@@ -225,7 +239,9 @@ button:disabled {
 .carte span {
   color: var(--doux);
 }
-.carte .bouton {
+.carte .bouton,
+.carte > button,
+.carte form {
   margin: 0.75rem 0 0;
 }
 .rando {

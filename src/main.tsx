@@ -9,6 +9,7 @@ import { Formulaire } from './Formulaire';
 import { Accueil, Calendrier, Detail, Kilometres, Liste } from './Pages';
 import { formulaire } from './outils';
 import { garderSession, lireSession, toutEffacer, type Session } from './session';
+import { Tirer } from './Tirer';
 import { nouvelleVersion } from './version';
 import '@fontsource-variable/figtree/index.css';
 import './style.css';
@@ -175,6 +176,7 @@ function Site({ session, sortir }: { session: Session; sortir: (texte?: string) 
   return (
     <>
       {entete}
+      {!page && <Tirer actualiser={actualiser} />}
       {contenu}
     </>
   );

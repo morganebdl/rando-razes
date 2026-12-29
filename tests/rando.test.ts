@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { traiter } from '../apps-script/src/api';
 import { remplirModele } from '../shared/mail';
 import { saisonDe } from '../shared/saison';
+import { lireTelephone } from '../shared/telephone';
 import { fauxEnv } from './faux-env';
 
 const RANDO = {
@@ -72,13 +73,33 @@ describe('enregistrer une rando', () => {
     expect(f.randos).toHaveLength(1);
   });
   it.each([
-    [{ date: '2026-02-31' }], [{ date: '2026-12-29' }], [{ lieu: ' ' }], [{ difficulte: 'Extrême' }], [{ idGuide: 'A999' }], [{ idGuide: '' }], [{ distance: null }], [{ distance: '8' }],
+    [{ date: '2026-02-31' }], [{ date: '2026-12-29' }], [{ lieu: ' ' }], [{ difficulte: 'Extrême' }], [{ type: 'Vélo' }], [{ idGuide: 'A999' }], [{ idGuide: '' }], [{ distance: null }], [{ distance: '8' }],
     [{ distance: -1 }], [{ id: '=1' }], [{ statut: 'x' }], [{ presences: [{ idAdherent: 'A999' }] }],
   ])('refuse %o', (faux) => {
     const f = pret();
     expect(f.avec('enregistrer_rando', { rando: { ...RANDO, ...faux } })).toMatchObject({ ok: false, error: { code: 'saisie' } });
     expect(f.randos).toHaveLength(0);
   });
+});
+
+it('garde le type choisi, « Rando » par défaut, même si une page ancienne ne l’envoie pas', () => {
+  const f = pret();
+  const type = (r: object) => f.avec('enregistrer_rando', { rando: { ...RANDO, ...r } }).data.rando.type;
+  expect(type({})).toBe('Rando');
+  expect(type({ type: 'Balisage' })).toBe('Balisage');
+  expect(type({})).toBe('Balisage');
+  expect(type({ type: 'Reconnaissance' })).toBe('Reconnaissance');
+});
+
+it('n’envoie le mail que pour les randos', () => {
+  const f = pret();
+  for (const type of ['Balisage', 'Reconnaissance']) {
+    const r = f.avec('enregistrer_rando', { rando: { ...RANDO, id: `essai-${type}`, type }, renvoyerMail: true });
+    expect(r.data).toMatchObject({ mail: 'non demandé', rando: { statut: 'terminée', mailEnvoyeLe: '' } });
+  }
+  expect(f.mails).toHaveLength(0);
+  // Type corrigé après coup : le compte rendu part.
+  expect(f.avec('enregistrer_rando', { rando: { ...RANDO, id: 'essai-Balisage', type: 'Rando' } }).data.mail).toBe('envoyé');
 });
 
 describe('contacts d’urgence', () => {
@@ -90,6 +111,29 @@ describe('contacts d’urgence', () => {
     expect(f.journal.at(-1)).toEqual(['Odile Sapinette', 'Contacts d’urgence consultés', 'Rando rando-0001']);
     expect(f.avec('contacts', { idRando: 'autre' }).ok).toBe(false);
   });
+  it('enregistre le contact d’un participant, sans rien écrire de personnel au journal', () => {
+    const f = pret();
+    f.avec('enregistrer_rando', { rando: RANDO });
+    const saisie = { idRando: RANDO.id, idAdherent: 'A004', nom: ' Dominique Fictif ', tel: '06.39.98.00.02', lien: '' };
+    const attendu = { urgenceNom: 'Dominique Fictif', urgenceLien: '', urgenceTel: '06 39 98 00 02' };
+    expect(f.avec('enregistrer_contact', saisie).data.contact).toEqual({ idAdherent: 'A004', nom: 'Gaston Ravinel', ...attendu });
+    expect(f.adherents.find((a) => a.id === 'A004')).toMatchObject(attendu);
+    expect(f.journal.at(-1)).toEqual(['Odile Sapinette', 'Contact d’urgence enregistré', 'Rando rando-0001, adhérent A004']);
+  });
+  it.each([[{ nom: ' ' }], [{ tel: '' }], [{ tel: '06 39' }], [{ idAdherent: 'A002' }], [{ idAdherent: '' }], [{ idRando: 'autre' }], [{ jeton: 'faux' }]])(
+    'refuse le contact %o',
+    (faux) => {
+      const f = pret();
+      f.avec('enregistrer_rando', { rando: RANDO });
+      const avant = structuredClone(f.adherents);
+      expect(f.avec('enregistrer_contact', { idRando: RANDO.id, idAdherent: 'A004', nom: 'Dominique', tel: '0639980002', ...faux }).ok).toBe(false);
+      expect(f.adherents).toEqual(avant);
+    },
+  );
+  it.each([['0639980001', '06 39 98 00 01'], ['+33 (0)6 39 98 00 01', '+33639980001'], ['0034 600 000 000', '+34600000000'], ['1234567890', null], ['=1+1', null]])(
+    'lit le numéro %s',
+    (saisi, lu) => expect(lireTelephone(saisi)).toBe(lu),
+  );
   it('l’accueil ne contient ni mail ni contact', () => {
     const t = JSON.stringify(pret().avec('accueil'));
     expect(t).not.toMatch(/@exemple|06 39|Proche/);

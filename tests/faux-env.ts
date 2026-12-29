@@ -5,7 +5,7 @@ import type { Rando } from '../shared/types';
 
 /** Réglages comme dans l'onglet « Paramètres ». */
 const VARIABLES =
-  '{{date}}, {{lieu}} (commune et circuit), {{commune}}, {{circuit}}, {{difficulte}}, {{distance}}, {{denivele}}, {{guide}}, {{nb_presents}}, {{presents}}, {{invites}}, {{commentaires}}';
+  '{{type}}, {{date}}, {{lieu}} (commune et circuit), {{commune}}, {{circuit}}, {{difficulte}}, {{distance}}, {{denivele}}, {{guide}}, {{nb_presents}}, {{presents}}, {{invites}}, {{commentaires}}';
 
 const PARAMETRES: [string, string, string][] = [
   ['Envoi activé', 'non', 'Écrivez « oui » pour que les mails de rando partent. Laissez « non » pendant les essais.'],
@@ -73,6 +73,7 @@ export function fauxEnv(adherents: Adherent[] = FICTIFS.map((a) => ({ ...a })), 
       if (i < 0) randos.push(r);
       else randos[i] = r;
     },
+    ecrireContact: (id, c) => void Object.assign(adherents.find((a) => a.id === id)!, c),
     parametres: () => parametres,
     envoyerMail: (m) => void mails.push(m),
     journal: (...l) => void journal.push(l),

@@ -3,8 +3,8 @@ import { normaliser } from '../../shared/noms';
 import { lireNombre } from '../../shared/nombres';
 import { ErreurClaire, estOui, indexColonnes, neutraliser } from '../../shared/tableau';
 import { listerPresents } from '../../shared/mail';
-import type { Difficulte, Presence, Rando, Statut } from '../../shared/types';
-import type { Adherent } from './api';
+import { TYPES, type Difficulte, type Presence, type Rando, type Statut } from '../../shared/types';
+import type { Adherent, Urgence } from './api';
 import { sousVerrou } from './verrou';
 import { COLONNES, type Onglet } from './onglets';
 
@@ -88,6 +88,17 @@ export function lireAdherents(): Adherent[] {
   }));
 }
 
+export function ecrireContact(idAdherent: string, c: Urgence): void {
+  const { index, remplies } = lignesAdherents();
+  const ligne = remplies.find((l) => l.textes.ID === idAdherent);
+  if (!ligne) throw new ErreurClaire('Cet adhérent n’est plus dans la liste du club.', 'introuvable');
+  const ecrire = (colonne: string, v: string) => feuille('Adhérents').getRange(ligne.numero, index[colonne]! + 1).setValue(v);
+  ecrire('Urgence nom', String(neutraliser(c.urgenceNom)));
+  ecrire('Urgence lien', String(neutraliser(c.urgenceLien)));
+  // L'apostrophe garde le numéro en texte : sinon le Sheet enlève le 0 du début.
+  ecrire('Urgence téléphone', `'${c.urgenceTel}`);
+}
+
 export function lireParametres(): Map<string, string> {
   const { lignes } = lireFeuille(feuille('Paramètres'), COLONNES.Paramètres);
   return new Map(lignes.map((l) => [normaliser(l.textes.Réglage!), l.textes.Valeur!]));
@@ -113,6 +124,8 @@ export function lireRandos(): Rando[] {
     .lignes.filter((l) => l.textes.ID)
     .map(({ textes: t, valeurs: v }) => ({
       id: t.ID!,
+      // Case vide : les randos d'avant ce choix.
+      type: TYPES.find((x) => normaliser(x) === normaliser(t.Type!)) ?? 'Rando',
       statut: t.Statut as Statut,
       date: enIso(v.Date, 'yyyy-MM-dd'),
       lieu: t.Commune!,
@@ -137,6 +150,7 @@ function valeursRando(r: Rando, noms: Map<string, string>): Record<string, unkno
   const [an, mois, jour] = r.date.split('-').map(Number);
   return {
     ID: r.id,
+    Type: r.type,
     Statut: r.statut,
     Date: r.date ? new Date(an!, mois! - 1, jour!, 12) : '',
     Commune: r.lieu,

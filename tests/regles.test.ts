@@ -105,7 +105,7 @@ describe('statistiques', () => {
 
 describe('filtre des randos', () => {
   const r = (id: string, x: object) => ({
-    id, statut: 'terminée', date: '2026-10-01', lieu: 'Villefictive', circuit: '', difficulte: 'Facile', distance: 5, denivele: null,
+    id, type: 'Rando', statut: 'terminée', date: '2026-10-01', lieu: 'Villefictive', circuit: '', difficulte: 'Facile', distance: 5, denivele: null,
     idGuide: 'g1', guideExterieur: '', commentaires: '', presences: [], saisiPar: '', mailEnvoyeLe: '', ...x,
   }) as never;
   const randos = [

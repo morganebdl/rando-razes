@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import { listerPresents } from '../shared/mail';
 import { nomComplet, normaliser } from '../shared/noms';
 import { ecrireNombre, lireNombre } from '../shared/nombres';
-import { DIFFICULTES, type Accueil, type Difficulte, type EtatMail, type Membre, type Presence, type Rando } from '../shared/types';
+import { DIFFICULTES, TYPES, type Accueil, type Difficulte, type EtatMail, type Membre, type Presence, type Rando, type TypeRando } from '../shared/types';
 import type { ErreurApi } from './api';
 import { Segments } from './Segments';
 import { aujourdhui, dateLongue, formulaire, nbPresents, nouvelId, pluriel } from './outils';
@@ -21,6 +21,7 @@ const EXTERIEUR = 'exterieur';
 
 export function Formulaire({ donnees, rando, appel, fini }: Props) {
   const [id] = useState(() => rando?.id ?? nouvelId());
+  const [type, setType] = useState<TypeRando>(rando?.type ?? 'Rando');
   const [date, setDate] = useState(rando?.date ?? aujourdhui());
   const [lieu, setLieu] = useState(rando?.lieu ?? '');
   const [circuit, setCircuit] = useState(rando?.circuit ?? '');
@@ -60,6 +61,7 @@ export function Formulaire({ donnees, rando, appel, fini }: Props) {
   const future = date > aujourdhui();
   const saisie: Rando = {
     id,
+    type,
     statut: 'terminée',
     date,
     lieu: lieu.trim(),
@@ -152,6 +154,7 @@ export function Formulaire({ donnees, rando, appel, fini }: Props) {
       return m ? nomComplet(m) : '';
     });
     const dejaEnvoye = !!rando?.mailEnvoyeLe;
+    const avecMail = type === 'Rando' && (!dejaEnvoye || renvoyer);
     return (
       <>
         <main class="sans-retour">
@@ -159,6 +162,12 @@ export function Formulaire({ donnees, rando, appel, fini }: Props) {
           <p>
             <strong>{saisie.lieu}</strong>
             <br />
+            {type !== 'Rando' && (
+              <>
+                Type : {type}
+                <br />
+              </>
+            )}
             {saisie.circuit && (
               <>
                 Circuit : {saisie.circuit}
@@ -178,7 +187,8 @@ export function Formulaire({ donnees, rando, appel, fini }: Props) {
           {saisie.commentaires && <p class="texte">{saisie.commentaires}</p>}
           <h2>{pluriel(total, 'présent')}</h2>
           <p>{[...l.presents, ...l.invites.map((n) => `${n} (invité)`)].join(', ')}</p>
-          {dejaEnvoye && (
+          {type !== 'Rando' && <p>Pas de mail pour ce type de sortie.</p>}
+          {type === 'Rando' && dejaEnvoye && (
             <label class="case">
               <input type="checkbox" checked={renvoyer} onChange={(e) => setRenvoyer(e.currentTarget.checked)} />
               <span>Renvoyer le mail, avec la mention « Correction »</span>
@@ -188,7 +198,7 @@ export function Formulaire({ donnees, rando, appel, fini }: Props) {
         <footer class="actions">
           {alerte}
           <button onClick={() => enregistrer('terminée')} disabled={enCours}>
-            {enCours ? 'Enregistrement…' : dejaEnvoye && !renvoyer ? 'Enregistrer' : 'Valider et envoyer le mail'}
+            {enCours ? 'Enregistrement…' : avecMail ? 'Valider et envoyer le mail' : dejaValidee ? 'Enregistrer' : 'Valider'}
           </button>
           <button class="secondaire" onClick={revenir} disabled={enCours}>
             Corriger
@@ -213,6 +223,7 @@ export function Formulaire({ donnees, rando, appel, fini }: Props) {
     >
       <main>
         <h1>{!rando ? 'Nouvelle rando' : dejaValidee ? 'Modifier la rando' : 'Compléter la rando'}</h1>
+        <Segments titre="Type" visible options={TYPES.map((t) => ({ valeur: t, texte: t }))} valeur={type} changer={setType} />
         <label for="date">Date</label>
         <input id="date" type="date" value={date} onInput={(e) => setDate(e.currentTarget.value)} />
         <label for="lieu">Commune</label>

@@ -31,7 +31,7 @@ export function randosDemo(maintenant: number): Rando[] {
     CLUB.filter((_, i) => (i * 7 + k * 5) % 24 < n || (i < 6 && (i + k) % 4 !== 0))
       .map((a) => ({ type: 'adhérent', idAdherent: a.id, nom: `${a.prenom} ${a.nom}` }));
   const passees = Array.from({ length: 40 }, (_, k): Rando => ({
-    id: `demo-passee-${k}`, statut: 'terminée', date: jour(-3 - k * 14), lieu: COMMUNES[(k * 3) % 5]!, circuit: k % 3 ? LIEUX[(k * 3) % 7]! : '',
+    id: `demo-passee-${k}`, type: k === 5 ? 'Balisage' : k === 10 ? 'Reconnaissance' : 'Rando', statut: 'terminée', date: jour(-3 - k * 14), lieu: COMMUNES[(k * 3) % 5]!, circuit: k % 3 ? LIEUX[(k * 3) % 7]! : '',
     difficulte: k > 20 ? '' : DIFFICULTES[k % 3]!,
     distance: 7 + ((k * 13) % 17) / 2, denivele: 120 + ((k * 97) % 600),
     idGuide: k === 4 ? '' : CLUB[GUIDES[k % GUIDES.length]!]!.id, guideExterieur: k === 4 ? 'Basile Fictif (club voisin)' : '',
@@ -39,7 +39,7 @@ export function randosDemo(maintenant: number): Rando[] {
     presences: [...presents(k, 8 + (k % 5)), ...(k % 4 === 1 ? [{ type: 'invité' as const, idAdherent: '', nom: 'Agathe Passagère' }] : [])],
     saisiPar: 'Odile Sapinette', mailEnvoyeLe: `${jour(-3 - k * 14)}T18:00:00Z`,
   }));
-  const vide = { statut: 'préparée' as const, distance: null, denivele: null, guideExterieur: '', commentaires: '', mailEnvoyeLe: '' };
+  const vide = { type: 'Rando' as const, statut: 'préparée' as const, distance: null, denivele: null, guideExterieur: '', commentaires: '', mailEnvoyeLe: '' };
   return [
     ...passees,
     { ...vide, id: 'demo-a-venir-1', date: jour(0), lieu: 'Montfiction', circuit: 'Crête des Vents', difficulte: 'Moyen', idGuide: 'A001', saisiPar: 'Odile Sapinette',

@@ -1,5 +1,8 @@
 export type Statut = 'préparée' | 'terminée' | 'annulée';
 
+export const TYPES = ['Rando', 'Balisage', 'Reconnaissance'] as const;
+export type TypeRando = (typeof TYPES)[number];
+
 export const DIFFICULTES = ['Facile', 'Moyen', 'Difficile'] as const;
 /** Vide : non renseignée (brouillons, randos d'avant le site). */
 export type Difficulte = (typeof DIFFICULTES)[number] | '';
@@ -13,6 +16,7 @@ export interface Presence {
 
 export interface Rando {
   id: string;
+  type: TypeRando;
   statut: Statut;
   /** AAAA-MM-JJ */
   date: string;
@@ -41,6 +45,8 @@ export interface Membre {
 }
 
 export interface Contact {
+  /** Vide pour un invité : son contact ne peut pas être enregistré. */
+  idAdherent: string;
   nom: string;
   urgenceNom: string;
   urgenceLien: string;

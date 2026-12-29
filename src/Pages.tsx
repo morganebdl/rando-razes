@@ -8,7 +8,7 @@ import { nomComplet } from '../shared/noms';
 import { ecrireNombre } from '../shared/nombres';
 import { saisonDe } from '../shared/saison';
 import { parCommune, randosDe } from '../shared/stats';
-import { DIFFICULTES, type Accueil as Donnees, type Rando } from '../shared/types';
+import { DIFFICULTES, TYPES, type Accueil as Donnees, type Rando } from '../shared/types';
 import type { ErreurApi } from './api';
 import type { Appel, Fini } from './Formulaire';
 import { Graphique } from './Graphique';
@@ -38,6 +38,7 @@ function Carte({ donnees, r }: { donnees: Donnees; r: Rando }) {
         <strong>{r.lieu}</strong>
         {r.circuit && <span>{r.circuit}</span>}
         <span>
+          {r.type !== 'Rando' && `${r.type} · `}
           {r.distance !== null && `${ecrireNombre(r.distance)} km · `}
           {r.difficulte && `${r.difficulte} · `}
           {pluriel(nbPresents(r), r.statut === 'préparée' ? 'participant' : 'présent')}
@@ -113,6 +114,12 @@ export function Detail({ donnees, rando: r, appel, fini }: { donnees: Donnees; r
         <p class="surtitre">{dateLongue(r.date)}</p>
         <h1>{r.lieu}</h1>
         <p>
+          {r.type !== 'Rando' && (
+            <>
+              Type : <strong>{r.type}</strong>
+              <br />
+            </>
+          )}
           {r.circuit && (
             <>
               Circuit : <strong>{r.circuit}</strong>
@@ -408,7 +415,7 @@ export function Calendrier({ donnees, mois: demande }: { donnees: Donnees; mois:
 }
 const nomCourt = (mois: string) => new Date(`${mois}-01T12:00:00`).toLocaleDateString('fr-FR', { month: 'long' });
 
-const STATS_FERMEES = { saison: '', adherents: false, communes: false, ligne: '' };
+const STATS_FERMEES = { type: '', saison: '', adherents: false, communes: false, ligne: '' };
 /** Gardé en mémoire : on retrouve ce qu'on avait ouvert en revenant d'une rando. */
 let dernieresStats = STATS_FERMEES;
 
@@ -444,7 +451,8 @@ export function Kilometres({ donnees }: { donnees: Donnees }) {
     classe: 'ligne',
   });
 
-  const randos = filtrer(donnees, vue.saison);
+  const duType = { ...donnees, randos: donnees.randos.filter((r) => !vue.type || r.type === vue.type) };
+  const randos = filtrer(duType, vue.saison);
   const presences = randos.flatMap((r) => r.presences.map((p) => ({ ...p, idRando: r.id })));
   const km = kmParAdherent(randos, presences);
   const adherents = donnees.membres
@@ -458,7 +466,16 @@ export function Kilometres({ donnees }: { donnees: Donnees }) {
   return (
     <main>
       <h1>Statistiques</h1>
-      <Graphique randos={recentes(donnees.randos)} />
+      <label for="type-stats">Type</label>
+      <select id="type-stats" value={vue.type} onChange={(e) => changer({ type: e.currentTarget.value })}>
+        <option value="">Tous les types</option>
+        {TYPES.map((t) => (
+          <option key={t} value={t}>
+            {t}
+          </option>
+        ))}
+      </select>
+      <Graphique key={vue.type} randos={recentes(duType.randos)} />
       <ChoixSaison donnees={donnees} valeur={vue.saison} changer={(saison) => changer({ saison })} />
       <dl class="chiffres">
         <div>

@@ -1,7 +1,7 @@
 /** Points d'entrée Apps Script : application web et menu « Rando ». */
 import { nomComplet } from '../../shared/noms';
 import { traiter, type Env, type Reponse } from './api';
-import { ecrireRando, feuille, journal, lireAdherents, lireParametres, lireRandos } from './sheet';
+import { ecrireContact, ecrireRando, feuille, journal, lireAdherents, lireParametres, lireRandos } from './sheet';
 import { sousVerrou } from './verrou';
 
 const NOM_CLUB = 'Les Randonneurs du Razès et du Limouxin';
@@ -26,6 +26,7 @@ function environnement(): Env {
     adherents: () => (adherents ??= lireAdherents()),
     randos: lireRandos,
     ecrireRando,
+    ecrireContact,
     parametres: lireParametres,
     envoyerMail: ({ a, cc, objet, corps, nom }) =>
       MailApp.sendEmail({ to: a, ...(cc ? { cc } : {}), subject: objet, body: corps, name: nom || NOM_CLUB }),

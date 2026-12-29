@@ -5,7 +5,8 @@ import { nomComplet } from '../../shared/noms';
 import { peutModifier } from '../../shared/droits';
 import { remplirModele, valeursMail } from '../../shared/mail';
 import { ErreurClaire } from '../../shared/tableau';
-import { DIFFICULTES, type Accueil, type Contact, type Difficulte, type EtatMail, type Presence, type Rando } from '../../shared/types';
+import { lireTelephone } from '../../shared/telephone';
+import { DIFFICULTES, TYPES, type Accueil, type Contact, type Difficulte, type EtatMail, type Presence, type Rando, type TypeRando } from '../../shared/types';
 
 export interface Adherent {
   id: string;
@@ -18,6 +19,8 @@ export interface Adherent {
   urgenceLien: string;
   urgenceTel: string;
 }
+
+export type Urgence = Pick<Contact, 'urgenceNom' | 'urgenceLien' | 'urgenceTel'>;
 
 export interface Env {
   maintenant(): number;
@@ -36,6 +39,7 @@ export interface Env {
   randos(): Rando[];
   /** Crée la rando, ou remplace celle qui a le même ID. */
   ecrireRando(r: Rando): void;
+  ecrireContact(idAdherent: string, c: Urgence): void;
   /** Réglages de l'onglet « Paramètres », clés normalisées. */
   parametres(): Map<string, string>;
   envoyerMail(m: { a: string; cc?: string; objet: string; corps: string; nom?: string }): void;
@@ -128,7 +132,8 @@ export const ROUTES: Record<string, Route> = {
       const rando = lireRando(env, corps.rando, ancienne, guide);
       env.ecrireRando(rando);
       const correction = ancienne?.mailEnvoyeLe ? true : false;
-      if (rando.statut !== 'terminée' || (correction && corps.renvoyerMail !== true)) {
+      // Pas de compte rendu pour un balisage ou une reconnaissance.
+      if (rando.type !== 'Rando' || rando.statut !== 'terminée' || (correction && corps.renvoyerMail !== true)) {
         return { rando, mail: 'non demandé', message: '' };
       }
       // La rando est déjà enregistrée : un mail en échec ne fait rien perdre.
@@ -147,20 +152,35 @@ export const ROUTES: Record<string, Route> = {
 
   contacts: {
     executer(env, corps, guide): { contacts: Contact[] } {
-      const rando = env.randos().find((r) => r.id === corps.idRando);
-      if (!rando) throw new ErreurClaire('Cette rando est introuvable. Revenez à l’accueil.', 'introuvable');
-      const ids = new Set(rando.presences.map((p) => p.idAdherent).filter(Boolean));
-      if (rando.idGuide) ids.add(rando.idGuide);
+      const { rando, ids } = participants(env, corps.idRando);
       env.journal(nomComplet(guide), 'Contacts d’urgence consultés', `Rando ${rando.id}`);
       const contacts = env
         .adherents()
         .filter((a) => ids.has(a.id))
-        .map((a) => ({ nom: nomComplet(a), urgenceNom: a.urgenceNom, urgenceLien: a.urgenceLien, urgenceTel: a.urgenceTel }));
+        .map((a) => ({ idAdherent: a.id, nom: nomComplet(a), urgenceNom: a.urgenceNom, urgenceLien: a.urgenceLien, urgenceTel: a.urgenceTel }));
       const invites = rando.presences
         .filter((p) => !p.idAdherent)
-        .map((p) => ({ nom: `${p.nom} (invité)`, urgenceNom: '', urgenceLien: '', urgenceTel: '' }));
+        .map((p) => ({ idAdherent: '', nom: `${p.nom} (invité)`, urgenceNom: '', urgenceLien: '', urgenceTel: '' }));
       return { contacts: [...contacts, ...invites].sort((a, b) => a.nom.localeCompare(b.nom, 'fr')) };
     },
+  },
+
+  // Même périmètre que la lecture : seulement les adhérents d'une rando précise.
+  enregistrer_contact: {
+    executer: (env, corps, guide) => env.exclusif((): { contact: Contact } => {
+      const { rando, ids } = participants(env, corps.idRando);
+      const adherent = env.adherents().find((a) => a.id === corps.idAdherent && ids.has(a.id));
+      if (!adherent) throw new ErreurClaire('Cette personne ne fait pas partie des adhérents de cette rando.', 'introuvable');
+      const urgenceNom = texte(corps.nom, 80);
+      if (!urgenceNom) throw new ErreurClaire('Indiquez le nom de la personne à prévenir.', 'saisie');
+      const urgenceTel = lireTelephone(texte(corps.tel, 40));
+      if (!urgenceTel) throw new ErreurClaire('Le numéro semble faux. Il doit avoir 10 chiffres.', 'saisie');
+      const urgence = { urgenceNom, urgenceLien: texte(corps.lien, 40), urgenceTel };
+      env.ecrireContact(adherent.id, urgence);
+      // Ni le nom ni le numéro du proche dans le journal.
+      env.journal(nomComplet(guide), 'Contact d’urgence enregistré', `Rando ${rando.id}, adhérent ${adherent.id}`);
+      return { contact: { idAdherent: adherent.id, nom: nomComplet(adherent), ...urgence } };
+    }),
   },
 
   deconnexion: {
@@ -171,6 +191,14 @@ export const ROUTES: Record<string, Route> = {
     },
   },
 };
+
+function participants(env: Env, idRando: unknown): { rando: Rando; ids: Set<string> } {
+  const rando = env.randos().find((r) => r.id === idRando);
+  if (!rando) throw new ErreurClaire('Cette rando est introuvable. Revenez à l’accueil.', 'introuvable');
+  const ids = new Set(rando.presences.map((p) => p.idAdherent).filter(Boolean));
+  if (rando.idGuide) ids.add(rando.idGuide);
+  return { rando, ids };
+}
 
 const profil = (g: Adherent) => ({ id: g.id, prenom: g.prenom, nom: g.nom });
 
@@ -189,6 +217,9 @@ function lireRando(env: Env, brut: unknown, ancienne: Rando | undefined, guide: 
 
   const id = texte(c.id, 80);
   if (!/^[\w-]{6,60}$/.test(id)) throw refus('Cette rando n’a pas pu être enregistrée. Revenez à l’accueil et recommencez.');
+  // Absent : une page ouverte avant l'ajout de ce choix.
+  const type = (texte(c.type) || ancienne?.type || 'Rando') as TypeRando;
+  if (!TYPES.includes(type)) throw refus('Choisissez le type : rando, balisage ou reconnaissance.');
   const statut = c.statut;
   if (statut !== 'préparée' && statut !== 'terminée' && statut !== 'annulée') throw refus('L’état de la rando est inconnu.');
   const date = texte(c.date);
@@ -224,7 +255,7 @@ function lireRando(env: Env, brut: unknown, ancienne: Rando | undefined, guide: 
     }
   }
   return {
-    id, statut, date, lieu, circuit, difficulte, distance, idGuide, guideExterieur,
+    id, type, statut, date, lieu, circuit, difficulte, distance, idGuide, guideExterieur,
     denivele: nombre(c.denivele, 'Dénivelé'),
     commentaires: texte(c.commentaires, 3000),
     presences: [...presences.values()],

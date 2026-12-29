@@ -3,7 +3,7 @@ import { ErreurClaire } from './tableau';
 import type { Rando } from './types';
 
 export const VARIABLES = [
-  'date', 'lieu', 'commune', 'circuit', 'difficulte', 'distance', 'denivele', 'guide', 'nb_presents', 'presents', 'invites', 'commentaires',
+  'type', 'date', 'lieu', 'commune', 'circuit', 'difficulte', 'distance', 'denivele', 'guide', 'nb_presents', 'presents', 'invites', 'commentaires',
 ] as const;
 
 export const dateFr = (iso: string) => iso.split('-').reverse().join('/');
@@ -22,6 +22,7 @@ export function listerPresents(r: Rando, nomDe: (id: string) => string): { prese
 export function valeursMail(r: Rando, nomDe: (id: string) => string): Record<string, string> {
   const l = listerPresents(r, nomDe);
   return {
+    type: r.type,
     date: dateFr(r.date),
     // « lieu » réunit les deux : les modèles déjà écrits montrent le circuit sans être modifiés.
     lieu: r.circuit ? `${r.lieu} (${r.circuit})` : r.lieu,

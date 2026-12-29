@@ -114,7 +114,7 @@ describe('Apps Script sur un faux Sheet', () => {
   it('enregistre une rando, la relit à l’identique et la modifie sans doublon', async () => {
     const { ecrireRando, lireRandos } = await import('../apps-script/src/sheet');
     const r = {
-      id: 'essai-1234', statut: 'terminée' as const, date: '2026-10-03', lieu: '=Bois', circuit: 'Grand Tour', difficulte: 'Facile' as const, distance: 8.5, denivele: null, idGuide: 'A001',
+      id: 'essai-1234', type: 'Balisage' as const, statut: 'terminée' as const, date: '2026-10-03', lieu: '=Bois', circuit: 'Grand Tour', difficulte: 'Facile' as const, distance: 8.5, denivele: null, idGuide: 'A001',
       guideExterieur: '', commentaires: '+ belle vue', saisiPar: 'Odile Sapinette', mailEnvoyeLe: '',
       presences: [
         { type: 'adhérent' as const, idAdherent: 'A002', nom: 'Firmin Belcaillou' },
@@ -128,7 +128,7 @@ describe('Apps Script sur un faux Sheet', () => {
     ecrireRando(modifiee);
     expect(lireRandos()).toEqual([modifiee, { ...r, id: 'essai-5678' }]);
     expect(onglet('Présences').getLastRow()).toBe(4);
-    expect(onglet('Randos').cases[1]!.slice(11, 13)).toEqual(['Firmin Belcaillou, Odile Sapinette', 2]);
+    expect(onglet('Randos').cases[1]!.slice(12, 14)).toEqual(['Firmin Belcaillou, Odile Sapinette', 2]);
   });
 
   it('connecte un guide de bout en bout et le note au journal', async () => {
@@ -180,13 +180,25 @@ describe('Apps Script sur un faux Sheet', () => {
     const { ecrireRando, lireRandos } = await import('../apps-script/src/sheet');
     onglet('Randos').cases = [['Difficulté', 'D-', ...COLONNES.Randos.filter((c) => c !== 'Difficulté' && c !== 'Circuit').reverse(), 'Circuit']];
     const r = {
-      id: 'essai-1234', statut: 'préparée' as const, date: '2026-10-03', lieu: 'Bois', circuit: 'Tour', difficulte: 'Moyen' as const, distance: 9.5, denivele: 270, idGuide: 'A001',
+      id: 'essai-1234', type: 'Balisage' as const, statut: 'préparée' as const, date: '2026-10-03', lieu: 'Bois', circuit: 'Tour', difficulte: 'Moyen' as const, distance: 9.5, denivele: 270, idGuide: 'A001',
       guideExterieur: '', commentaires: '', presences: [], saisiPar: 'Odile Sapinette', mailEnvoyeLe: '',
     };
     ecrireRando(r);
     ecrireRando({ ...r, distance: 10 });
     expect(lireRandos()).toEqual([{ ...r, distance: 10 }]);
     expect(onglet('Randos').cases[1]![1] ?? '').toBe('');
+  });
+
+  it('écrit un contact d’urgence sur la bonne ligne, en gardant le 0 du numéro', async () => {
+    await charger();
+    const { ecrireContact, lireAdherents } = await import('../apps-script/src/sheet');
+    const f = onglet('Adhérents');
+    const autre = [...f.cases[1]!];
+    const c = { urgenceNom: '=Proche', urgenceLien: '', urgenceTel: '06 39 98 00 01' };
+    ecrireContact('A002', c);
+    expect(lireAdherents()[1]).toMatchObject({ id: 'A002', nom: 'Belcaillou', ...c });
+    expect(f.cases[1]).toEqual(autre);
+    expect(() => ecrireContact('A999', c)).toThrow();
   });
 
   it('explique clairement qu’une colonne manque', async () => {
