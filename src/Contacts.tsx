@@ -1,25 +1,18 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { Contact, Rando } from '../shared/types';
+import { sansMajuscules } from '../shared/noms';
 import { lireTelephone } from '../shared/telephone';
 import type { ErreurApi } from './api';
 import type { Appel } from './Formulaire';
+import { Icone } from './Icone';
 import { formulaire } from './outils';
 
-function Appeler({ numero, texte, doux }: { numero: string; texte: string; doux?: boolean }) {
-  return (
-    <a
-      class={`bouton urgence ${doux ? 'doux' : ''}`}
-      href={`tel:${numero.replace(/[^\d+]/g, '')}`}
-      onClick={(e) => {
-        if (!import.meta.env.DEV) return;
-        e.preventDefault();
-        alert(`Démo : ce bouton appellerait le ${numero}.`);
-      }}
-    >
-      {texte}
-    </a>
-  );
-}
+const appelDemo = (numero: string) => (e: Event) => {
+  if (!import.meta.env.DEV) return;
+  e.preventDefault();
+  alert(`Démo : ce bouton appellerait le ${numero}.`);
+};
+const lien = (numero: string) => `tel:${numero.replace(/[^\d+]/g, '')}`;
 
 interface PropsSaisie {
   contact: Contact;
@@ -64,10 +57,12 @@ function Saisie({ contact: c, rando, appel, fini, fermer }: PropsSaisie) {
       <label for="urgence-lien">Lien (facultatif)</label>
       <input id="urgence-lien" autocomplete="off" placeholder="Exemple : conjoint, fille" value={lien} onInput={(e) => setLien(e.currentTarget.value)} />
       {erreur && <p role="alert" class="avis">{erreur}</p>}
-      <button disabled={enCours}>{enCours ? 'Enregistrement…' : 'Enregistrer le contact'}</button>
-      <button type="button" class="secondaire" disabled={enCours} onClick={fermer}>
-        Annuler
-      </button>
+      <div class="cote">
+        <button type="button" class="secondaire" disabled={enCours} onClick={fermer}>
+          Annuler
+        </button>
+        <button disabled={enCours}>{enCours ? 'Enregistrement…' : 'Enregistrer'}</button>
+      </div>
     </form>
   );
 }
@@ -94,9 +89,11 @@ export function Contacts({ rando, appel }: { rando: Rando; appel: Appel }) {
   };
   return (
     <main>
-      <Appeler numero="112" texte="Appeler les secours : 112" />
       <h1>Contacts d’urgence</h1>
-      <p>{rando.lieu}</p>
+      <a class="bouton urgence" href="tel:112" onClick={appelDemo('112')}>
+        <Icone nom="telephone" />
+        Appeler les secours : 112
+      </a>
       {!contacts && !erreur && <p role="status">Chargement des contacts…</p>}
       {erreur && (
         <>
@@ -104,34 +101,50 @@ export function Contacts({ rando, appel }: { rando: Rando; appel: Appel }) {
           <button onClick={charger}>Réessayer</button>
         </>
       )}
-      {contacts?.map((c) => (
-        <section class="carte" key={c.idAdherent || c.nom}>
-          <strong>{c.nom}</strong>
-          {ouvert && ouvert === c.idAdherent ? (
-            <Saisie key={ouvert} contact={c} rando={rando} appel={appel} fini={enregistre} fermer={() => ouvrir('')} />
-          ) : c.urgenceTel ? (
-            <>
-              <span>
-                {c.urgenceNom}
-                {c.urgenceLien && ` (${c.urgenceLien})`}
-              </span>
-              <Appeler doux numero={c.urgenceTel} texte={`Appeler le ${c.urgenceTel}`} />
-              <button class="lien" onClick={() => ouvrir(c.idAdherent)}>
-                Corriger ce contact
-              </button>
-            </>
-          ) : (
-            <>
-              <span class="manque">Contact manquant</span>
-              {c.idAdherent && (
-                <button class="secondaire" onClick={() => ouvrir(c.idAdherent)}>
-                  Ajouter un contact
-                </button>
-              )}
-            </>
-          )}
-        </section>
-      ))}
+      {contacts && (
+        <ul class="groupe contacts">
+          {contacts.map((c) => {
+            const nom = sansMajuscules(c.nom);
+            const enSaisie = ouvert !== '' && ouvert === c.idAdherent;
+            return (
+              <li key={c.idAdherent || c.nom}>
+                <div class="contact">
+                  <div>
+                    <strong>{nom}</strong>
+                    {c.urgenceTel ? (
+                      <>
+                        <span>
+                          {sansMajuscules(c.urgenceNom)}
+                          {c.urgenceLien && ` (${sansMajuscules(c.urgenceLien).toLowerCase()})`}
+                        </span>
+                        <span>{lireTelephone(c.urgenceTel) ?? c.urgenceTel}</span>
+                      </>
+                    ) : (
+                      <span>Pas de contact</span>
+                    )}
+                  </div>
+                  {c.urgenceTel && (
+                    <a class="rond appel" href={lien(c.urgenceTel)} aria-label={`Appeler le contact de ${nom}`} onClick={appelDemo(c.urgenceTel)}>
+                      <Icone nom="telephone" />
+                    </a>
+                  )}
+                  {c.idAdherent && (
+                    <button
+                      class="rond"
+                      aria-label={`${c.urgenceTel ? 'Modifier' : 'Ajouter'} le contact de ${nom}`}
+                      aria-expanded={enSaisie}
+                      onClick={() => ouvrir(enSaisie ? '' : c.idAdherent)}
+                    >
+                      <Icone nom="crayon" />
+                    </button>
+                  )}
+                </div>
+                {enSaisie && <Saisie key={ouvert} contact={c} rando={rando} appel={appel} fini={enregistre} fermer={() => ouvrir('')} />}
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </main>
   );
 }

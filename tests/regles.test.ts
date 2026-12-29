@@ -3,7 +3,7 @@ import { bilanAnnee, casesDuMois, decalerMois, graduations } from '../shared/cal
 import { estMienne } from '../shared/droits';
 import { EXTERIEUR, filtrerRandos, SANS_FILTRE } from '../shared/filtre';
 import { kmParAdherent } from '../shared/km';
-import { normaliser } from '../shared/noms';
+import { normaliser, sansMajuscules } from '../shared/noms';
 import { lireNombre } from '../shared/nombres';
 import { parCommune, randosDe } from '../shared/stats';
 import { estOui, indexColonnes, neutraliser } from '../shared/tableau';
@@ -17,6 +17,11 @@ describe('nombres', () => {
 it('compare les noms sans accents, casse ni tirets', () => {
   expect(normaliser('  Jean-NOËL  d’Œuf ')).toBe('jean noel d oeuf');
 });
+
+it.each([['ALAIN DUPONT-FICTIF', 'Alain Dupont-Fictif'], ['Zoé BELCAILLOU', 'Zoé Belcaillou'], ["ÉLODIE D'ARC", "Élodie D'Arc"], ['Odile McFictif', 'Odile McFictif']])(
+  'affiche %s sans majuscules',
+  (a, b) => expect(sansMajuscules(a)).toBe(b),
+);
 
 describe('km', () => {
   const pres = (idRando: string, ...ids: string[]) =>

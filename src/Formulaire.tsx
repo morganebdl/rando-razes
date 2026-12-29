@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { listerPresents } from '../shared/mail';
-import { nomComplet, normaliser } from '../shared/noms';
+import { normaliser, sansMajuscules } from '../shared/noms';
 import { ecrireNombre, lireNombre } from '../shared/nombres';
 import { DIFFICULTES, TYPES, type Accueil, type Difficulte, type EtatMail, type Membre, type Presence, type Rando, type TypeRando } from '../shared/types';
 import type { ErreurApi } from './api';
 import { Segments } from './Segments';
-import { aujourdhui, dateLongue, formulaire, nbPresents, nouvelId, pluriel } from './outils';
+import { aujourdhui, dateLongue, formulaire, nbPresents, nomAffiche, nouvelId, pluriel } from './outils';
 
 export type Appel = <T>(action: string, corps?: Record<string, unknown>) => Promise<T>;
 export type Fini = (r: Rando, message: string) => void;
@@ -151,7 +151,7 @@ export function Formulaire({ donnees, rando, appel, fini }: Props) {
   if (ecran === 'resume') {
     const l = listerPresents(saisie, (x) => {
       const m = donnees.membres.find((y) => y.id === x);
-      return m ? nomComplet(m) : '';
+      return m ? nomAffiche(m) : '';
     });
     const dejaEnvoye = !!rando?.mailEnvoyeLe;
     const avecMail = type === 'Rando' && (!dejaEnvoye || renvoyer);
@@ -159,6 +159,7 @@ export function Formulaire({ donnees, rando, appel, fini }: Props) {
       <>
         <main class="sans-retour">
           <h1>Tout est juste ?</h1>
+          <section class="carte recap">
           <p>
             <strong>{saisie.lieu}</strong>
             <br />
@@ -176,7 +177,7 @@ export function Formulaire({ donnees, rando, appel, fini }: Props) {
             )}
             {dateLongue(date)}
             <br />
-            Guide : {l.guide}
+            Guide : {sansMajuscules(l.guide)}
           </p>
           <p>
             {ecrireNombre(saisie.distance ?? 0)} km
@@ -186,7 +187,8 @@ export function Formulaire({ donnees, rando, appel, fini }: Props) {
           </p>
           {saisie.commentaires && <p class="texte">{saisie.commentaires}</p>}
           <h2>{pluriel(total, 'présent')}</h2>
-          <p>{[...l.presents, ...l.invites.map((n) => `${n} (invité)`)].join(', ')}</p>
+          <p>{sansMajuscules(l.presents.join(', '))}{l.invites.map((n) => `, ${sansMajuscules(n)} (invité)`)}</p>
+          </section>
           {type !== 'Rando' && <p>Pas de mail pour ce type de sortie.</p>}
           {type === 'Rando' && dejaEnvoye && (
             <label class="case">
@@ -234,7 +236,7 @@ export function Formulaire({ donnees, rando, appel, fini }: Props) {
         <select id="guide" value={idGuide} onChange={(e) => setIdGuide(e.currentTarget.value)}>
           {guides.map((g) => (
             <option key={g.id} value={g.id}>
-              {nomComplet(g)}
+              {nomAffiche(g)}
             </option>
           ))}
           <option value={EXTERIEUR}>Un guide extérieur au club</option>
@@ -249,10 +251,16 @@ export function Formulaire({ donnees, rando, appel, fini }: Props) {
         <button type="button" class="secondaire" onClick={() => { setErreur(''); ouvrir('presents'); }}>
           Mettre à jour la liste
         </button>
+        <div class="filtres">
+          <div>
         <label for="distance">Distance en km</label>
-        <input id="distance" inputMode="decimal" autocomplete="off" placeholder="Exemple : 8,5" value={distance} onInput={(e) => setDistance(e.currentTarget.value)} />
-        <label for="denivele">Montée en mètres (D+)</label>
-        <input id="denivele" inputMode="decimal" autocomplete="off" placeholder="Exemple : 250" value={denivele} onInput={(e) => setDenivele(e.currentTarget.value)} />
+        <input id="distance" inputMode="decimal" autocomplete="off" placeholder="Ex. : 8,5" value={distance} onInput={(e) => setDistance(e.currentTarget.value)} />
+          </div>
+          <div>
+        <label for="denivele">Montée (D+) en m</label>
+        <input id="denivele" inputMode="decimal" autocomplete="off" placeholder="Ex. : 250" value={denivele} onInput={(e) => setDenivele(e.currentTarget.value)} />
+          </div>
+        </div>
         <Segments
           titre="Difficulté"
           visible
@@ -301,20 +309,20 @@ function ChoixPresents(p: {
     const coches = new Set(p.presences.map((x) => x.idAdherent));
     return p.donnees.membres
       .filter((m) => (m.actif || coches.has(m.id)) && m.id !== p.idGuide)
-      .sort((a, b) => nomComplet(a).localeCompare(nomComplet(b), 'fr'));
+      .sort((a, b) => nomAffiche(a).localeCompare(nomAffiche(b), 'fr'));
   }, []);
   const guide = p.donnees.membres.find((m) => m.id === p.idGuide);
   const coches = new Set(p.presences.map((x) => x.idAdherent));
   const invites = p.presences.filter((x) => !x.idAdherent);
   const mots = normaliser(recherche).split(' ');
-  const visibles = membres.filter((m) => mots.every((mot) => normaliser(nomComplet(m)).includes(mot)));
+  const visibles = membres.filter((m) => mots.every((mot) => normaliser(nomAffiche(m)).includes(mot)));
   const total = p.presences.filter((x) => x.idAdherent !== p.idGuide || !x.idAdherent).length + (p.idGuide ? 1 : 0);
 
   const basculer = (m: Membre) =>
     p.changer((l) =>
       l.some((x) => x.idAdherent === m.id)
         ? l.filter((x) => x.idAdherent !== m.id)
-        : [...l, { type: 'adhérent', idAdherent: m.id, nom: nomComplet(m) }],
+        : [...l, { type: 'adhérent', idAdherent: m.id, nom: nomAffiche(m) }],
     );
   const ajouter = () => {
     const nom = invite.trim();
@@ -328,18 +336,19 @@ function ChoixPresents(p: {
     <>
       <main class="sans-retour">
         <h1>Qui participe ?</h1>
-        <p class="compteur" role="status">
-          <strong>{pluriel(total, 'participant')}</strong>
-          {invites.length > 0 && `, dont ${pluriel(invites.length, 'invité')}`}
-        </p>
-        <label for="recherche">Chercher un nom</label>
-        <input id="recherche" type="search" autocomplete="off" value={recherche} onInput={(e) => setRecherche(e.currentTarget.value)} />
-        {guide && !recherche && <p>{nomComplet(guide)}, guide, est déjà compté.</p>}
+        <div class="compteur">
+          <p role="status">
+            <strong>{pluriel(total, 'participant')}</strong>
+            {invites.length > 0 && `, dont ${pluriel(invites.length, 'invité')}`}
+          </p>
+        </div>
+        <input aria-label="Chercher un nom" placeholder="Chercher un nom" type="search" autocomplete="off" value={recherche} onInput={(e) => setRecherche(e.currentTarget.value)} />
+        {guide && !recherche && <p>{nomAffiche(guide)}, guide, est déjà compté.</p>}
         <div class="groupe liste">
           {visibles.map((m) => (
             <label class="case" key={m.id}>
               <input type="checkbox" checked={coches.has(m.id)} onChange={() => basculer(m)} />
-              <span>{nomComplet(m)}</span>
+              <span>{nomAffiche(m)}</span>
             </label>
           ))}
         </div>

@@ -4,7 +4,7 @@ import { estMienne, peutModifier } from '../shared/droits';
 import { EXTERIEUR, filtrerRandos, SANS_FILTRE, type Filtre } from '../shared/filtre';
 import { arrondi, kmParAdherent } from '../shared/km';
 import { listerPresents } from '../shared/mail';
-import { nomComplet } from '../shared/noms';
+import { sansMajuscules } from '../shared/noms';
 import { ecrireNombre } from '../shared/nombres';
 import { saisonDe } from '../shared/saison';
 import { parCommune, randosDe } from '../shared/stats';
@@ -12,20 +12,27 @@ import { DIFFICULTES, TYPES, type Accueil as Donnees, type Rando } from '../shar
 import type { ErreurApi } from './api';
 import type { Appel, Fini } from './Formulaire';
 import { Graphique } from './Graphique';
+import { Icone } from './Icone';
 import { Repli } from './Repli';
 import { Segments } from './Segments';
-import { aujourdhui, dateLongue, nbPresents, pluriel } from './outils';
+import { aujourdhui, dateLongue, nbPresents, nomAffiche, pluriel } from './outils';
 
 const recentes = (randos: Rando[]) =>
   randos.filter((r) => r.statut === 'terminée').sort((a, b) => b.date.localeCompare(a.date));
 const nomGuide = (d: Donnees, r: Rando) => {
   const g = d.membres.find((m) => m.id === r.idGuide);
-  return g ? nomComplet(g) : r.guideExterieur || 'Sans guide';
+  return g ? nomAffiche(g) : r.guideExterieur || 'Sans guide';
 };
 
 function Carte({ donnees, r }: { donnees: Donnees; r: Rando }) {
   const jour = r.date ? new Date(`${r.date}T12:00:00`) : null;
-  const cejour = r.statut === 'préparée' && r.date === aujourdhui();
+  const brouillon = r.statut === 'préparée';
+  const cejour = brouillon && r.date === aujourdhui();
+  const chiffres = [
+    r.distance !== null && `${ecrireNombre(r.distance)} km`,
+    r.difficulte,
+    pluriel(nbPresents(r), brouillon ? 'participant' : 'présent'),
+  ];
   return (
     <a class={`carte rando ${cejour ? 'cejour' : ''}`} href={`#/rando/${r.id}`}>
       <span class="date" aria-hidden="true">
@@ -34,17 +41,13 @@ function Carte({ donnees, r }: { donnees: Donnees; r: Rando }) {
       </span>
       <span class="infos">
         <span class="invisible">{dateLongue(r.date)}</span>
-        {cejour && <span>Aujourd’hui</span>}
-        <strong>{r.lieu}</strong>
-        {r.circuit && <span>{r.circuit}</span>}
-        <span>
-          {r.type !== 'Rando' && `${r.type} · `}
-          {r.distance !== null && `${ecrireNombre(r.distance)} km · `}
-          {r.difficulte && `${r.difficulte} · `}
-          {pluriel(nbPresents(r), r.statut === 'préparée' ? 'participant' : 'présent')}
-          {r.statut === 'préparée' && ' · Brouillon'}
+        <span class="haut">
+          <strong>{r.lieu}</strong>
+          {r.type !== 'Rando' && <em>{r.type}</em>}
+          {brouillon && <em>{cejour ? 'Aujourd’hui' : 'Brouillon'}</em>}
         </span>
-        <span>{nomGuide(donnees, r)}</span>
+        <span>{[r.circuit, nomGuide(donnees, r)].filter(Boolean).join(' · ')}</span>
+        <span>{chiffres.filter(Boolean).join(' · ')}</span>
       </span>
     </a>
   );
@@ -72,7 +75,7 @@ export function Accueil({ donnees, avis }: { donnees: Donnees; avis: string }) {
         {miennes.slice(0, 3).map((r) => (
           <Carte key={r.id} donnees={donnees} r={r} />
         ))}
-        <nav class="groupe raccourcis">
+        <nav class="raccourcis">
           <a href="#/randos">Liste des randos</a>
           <a href="#/km" onClick={() => (dernieresStats = STATS_FERMEES)}>
             Statistiques
@@ -93,7 +96,7 @@ export function Detail({ donnees, rando: r, appel, fini }: { donnees: Donnees; r
   const [erreur, setErreur] = useState('');
   const l = listerPresents(r, (id) => {
     const m = donnees.membres.find((x) => x.id === id);
-    return m ? nomComplet(m) : '';
+    return m ? nomAffiche(m) : '';
   });
   const aVenir = r.statut === 'préparée';
   const modifiable = peutModifier(r, donnees.guide);
@@ -127,38 +130,41 @@ export function Detail({ donnees, rando: r, appel, fini }: { donnees: Donnees; r
             </>
           )}
           Guide : <strong>{nomGuide(donnees, r)}</strong>
-          {r.difficulte && (
-            <>
-              <br />
-              Difficulté : <strong>{r.difficulte}</strong>
-            </>
-          )}
         </p>
-        {r.distance !== null && (
+        {(r.distance !== null || r.denivele !== null || r.difficulte) && (
           <dl class="chiffres">
-            <div>
-              <dt>Distance</dt>
-              <dd>{ecrireNombre(r.distance)} km</dd>
-            </div>
+            {r.distance !== null && (
+              <div>
+                <dt>Distance</dt>
+                <dd>{ecrireNombre(r.distance)} km</dd>
+              </div>
+            )}
             {r.denivele !== null && (
               <div>
                 <dt>Montée</dt>
                 <dd>{ecrireNombre(r.denivele)} m</dd>
               </div>
             )}
+            {r.difficulte && (
+              <div>
+                <dt>Difficulté</dt>
+                <dd>{r.difficulte}</dd>
+              </div>
+            )}
           </dl>
         )}
         {r.commentaires && <p class="texte">{r.commentaires}</p>}
         <a class="bouton urgence doux" href={`#/contacts/${r.id}`}>
+          <Icone nom="telephone" />
           Contacts d’urgence
         </a>
         <h2>{pluriel(nbPresents(r), aVenir ? 'participant' : 'présent')}</h2>
-        <ul class="groupe">
+        <ul class="noms">
           {l.presents.map((n) => (
-            <li key={n}>{n}</li>
+            <li key={n}>{sansMajuscules(n)}</li>
           ))}
           {l.invites.map((n) => (
-            <li key={`i${n}`}>{n} (invité)</li>
+            <li key={`i${n}`}>{sansMajuscules(n)} (invité)</li>
           ))}
         </ul>
         {!modifiable && <p>Seul le guide de cette rando peut la modifier.</p>}
@@ -230,28 +236,22 @@ export function Liste({ donnees }: { donnees: Donnees }) {
   const toutes = donnees.randos.filter((r) => r.statut !== 'annulée');
   const guides = donnees.membres
     .filter((m) => m.id !== donnees.guide.id && toutes.some((r) => r.idGuide === m.id))
-    .sort((a, b) => nomComplet(a).localeCompare(nomComplet(b), 'fr'));
+    .sort((a, b) => nomAffiche(a).localeCompare(nomAffiche(b), 'fr'));
   // Un brouillon n'a pas encore eu lieu : ses km ne comptent pas.
   const km = arrondi(recentes(randos).reduce((s, r) => s + (r.distance ?? 0), 0));
   const nbFiltres = [filtre.guide, filtre.difficulte, filtre.saison].filter(Boolean).length;
   return (
     <main>
       <Vues vue="randos" />
-      <label for="chercher">Chercher</label>
+      <div class="recherche">
       <input
-        id="chercher"
+        aria-label="Chercher"
         type="search"
         autocomplete="off"
         placeholder="Commune, circuit ou personne"
         value={filtre.texte}
         onInput={(e) => changer({ texte: e.currentTarget.value })}
       />
-      <div class="bilan">
-        <p role="status">
-          {randos.length === 0
-            ? 'Aucune rando ne correspond.'
-            : `${pluriel(randos.length, 'rando')}, ${km.toLocaleString('fr-FR')} km`}
-        </p>
         <button class="secondaire" aria-expanded={ouvert} onClick={() => setOuvert(!ouvert)}>
           {nbFiltres ? `Filtrer (${nbFiltres})` : 'Filtrer'}
         </button>
@@ -266,7 +266,7 @@ export function Liste({ donnees }: { donnees: Donnees }) {
                 <option value={donnees.guide.id}>Moi</option>
                 {guides.map((g) => (
                   <option key={g.id} value={g.id}>
-                    {nomComplet(g)}
+                    {nomAffiche(g)}
                   </option>
                 ))}
                 {toutes.some((r) => !r.idGuide) && <option value={EXTERIEUR}>Extérieur au club</option>}
@@ -287,11 +287,18 @@ export function Liste({ donnees }: { donnees: Donnees }) {
           <ChoixSaison donnees={donnees} valeur={filtre.saison} changer={(saison) => changer({ saison })} />
         </div>
       )}
-      {nbFiltres > 0 && (
-        <button class="lien" onClick={() => changer({ ...SANS_FILTRE, texte: filtre.texte })}>
-          Effacer les filtres
-        </button>
-      )}
+      <div class="bilan">
+        <p role="status">
+          {randos.length === 0
+            ? 'Aucune rando ne correspond.'
+            : `${pluriel(randos.length, 'rando')}, ${km.toLocaleString('fr-FR')} km`}
+        </p>
+        {nbFiltres > 0 && (
+          <button class="lien" onClick={() => changer({ ...SANS_FILTRE, texte: filtre.texte })}>
+            Effacer les filtres
+          </button>
+        )}
+      </div>
       {randos.map((r) => (
         <Carte key={r.id} donnees={donnees} r={r} />
       ))}
@@ -341,9 +348,17 @@ export function Calendrier({ donnees, mois: demande }: { donnees: Donnees; mois:
         }}
       />
       <section class="calendrier">
-        <h2 class="surtitre" aria-live="polite">
-          {nomMois}
-        </h2>
+        <div class="defile">
+          <button aria-label={nomCourt(decalerMois(mois, -1))} disabled={mois <= bornes[0]!} onClick={() => changer(-1)}>
+            <Icone nom="gauche" />
+          </button>
+          <h2 class="surtitre" aria-live="polite">
+            {nomMois}
+          </h2>
+          <button aria-label={nomCourt(decalerMois(mois, 1))} disabled={mois >= bornes.at(-1)!} onClick={() => changer(1)}>
+            <Icone nom="droite" />
+          </button>
+        </div>
         <div class="semaine" aria-hidden="true">
           {JOURS.map((j) => (
             <span key={j}>{j}</span>
@@ -381,14 +396,6 @@ export function Calendrier({ donnees, mois: demande }: { donnees: Donnees; mois:
               </button>
             );
           })}
-        </div>
-        <div class="mois">
-          <button class="secondaire" disabled={mois <= bornes[0]!} onClick={() => changer(-1)}>
-            <span aria-hidden="true">←</span> {nomCourt(decalerMois(mois, -1))}
-          </button>
-          <button class="secondaire" disabled={mois >= bornes.at(-1)!} onClick={() => changer(1)}>
-            {nomCourt(decalerMois(mois, 1))} <span aria-hidden="true">→</span>
-          </button>
         </div>
       </section>
       <p>
@@ -458,7 +465,7 @@ export function Kilometres({ donnees }: { donnees: Donnees }) {
   const adherents = donnees.membres
     .map((m) => ({ m, km: km.get(m.id) ?? 0 }))
     .filter((x) => x.km > 0)
-    .sort((a, b) => b.km - a.km || nomComplet(a.m).localeCompare(nomComplet(b.m), 'fr'));
+    .sort((a, b) => b.km - a.km || nomAffiche(a.m).localeCompare(nomAffiche(b.m), 'fr'));
   const communes = parCommune(randos);
   const total = arrondi(randos.reduce((s, r) => s + (r.distance ?? 0), 0));
   const montee = randos.reduce((s, r) => s + (r.denivele ?? 0), 0);
@@ -466,6 +473,7 @@ export function Kilometres({ donnees }: { donnees: Donnees }) {
   return (
     <main>
       <h1>Statistiques</h1>
+      <div class="reglage">
       <label for="type-stats">Type</label>
       <select id="type-stats" value={vue.type} onChange={(e) => changer({ type: e.currentTarget.value })}>
         <option value="">Tous les types</option>
@@ -475,9 +483,12 @@ export function Kilometres({ donnees }: { donnees: Donnees }) {
           </option>
         ))}
       </select>
+      </div>
       <Graphique key={vue.type} randos={recentes(duType.randos)} />
-      <ChoixSaison donnees={donnees} valeur={vue.saison} changer={(saison) => changer({ saison })} />
-      <dl class="chiffres">
+      <div class="reglage">
+        <ChoixSaison donnees={donnees} valeur={vue.saison} changer={(saison) => changer({ saison })} />
+      </div>
+      <dl class="chiffres deux">
         <div>
           <dt>Randos</dt>
           <dd>{randos.length}</dd>
@@ -510,7 +521,7 @@ export function Kilometres({ donnees }: { donnees: Donnees }) {
               const l = ligne(`a ${m.id}`);
               return (
                 <li key={m.id} ref={l.ouvert ? ouverte : undefined}>
-                  <Repli {...l} titre={nomComplet(m)} valeur={`${km.toLocaleString('fr-FR')} km`}>
+                  <Repli {...l} titre={nomAffiche(m)} valeur={`${km.toLocaleString('fr-FR')} km`}>
                     <p>
                       {pluriel(siennes.length, 'rando')}
                       {guidees > 0 && `, dont ${guidees} comme guide`}

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { bilanAnnee, graduations } from '../shared/calendrier';
+import { Icone } from './Icone';
 import { arrondi } from '../shared/km';
 import { pluriel } from './outils';
 
@@ -55,9 +56,17 @@ export function Graphique({ randos }: { randos: { date: string; distance: number
   const total = arrondi(bilans.reduce((s, b) => s + b.km, 0));
   return (
     <section class="graphique">
-      <h2 aria-live="polite">Km par mois en {annee}</h2>
+      <div class="defile">
+        <button aria-label={String(annee - 1)} disabled={annee <= premiere} onClick={() => aller(annee - 1)}>
+          <Icone nom="gauche" />
+        </button>
+        <h2 aria-live="polite">Km par mois en {annee}</h2>
+        <button aria-label={String(annee + 1)} disabled={annee >= derniere} onClick={() => aller(annee + 1)}>
+          <Icone nom="droite" />
+        </button>
+      </div>
       <p>
-        {pluriel(bilans.reduce((s, b) => s + b.randos, 0), 'rando')}, {km(total)}. Touchez un mois pour voir le détail.
+        {pluriel(bilans.reduce((s, b) => s + b.randos, 0), 'rando')}, {km(total)}. Touchez un mois.
       </p>
       <div class="cadre" ref={cadre}>
         <div class="axe" aria-hidden="true">
@@ -90,21 +99,12 @@ export function Graphique({ randos }: { randos: { date: string; distance: number
         {bilan && (
           <div class="bulle" role="status" ref={bulle} style={{ left: `${place.gauche}px`, top: `${place.haut}px` }}>
             <span>{nomMois(bilan.mois)}</span>
-            <strong>{km(bilan.km)}</strong>
-            <span>{pluriel(bilan.randos, 'rando')}</span>
+            <strong>
+              {km(bilan.km)}, {pluriel(bilan.randos, 'rando')}
+            </strong>
           </div>
         )}
       </div>
-      {premiere < derniere && (
-        <div class="mois">
-          <button class="secondaire" disabled={annee <= premiere} onClick={() => aller(annee - 1)}>
-            <span aria-hidden="true">←</span> {annee - 1}
-          </button>
-          <button class="secondaire" disabled={annee >= derniere} onClick={() => aller(annee + 1)}>
-            {annee + 1} <span aria-hidden="true">→</span>
-          </button>
-        </div>
-      )}
       <details>
         <summary>Voir tous les chiffres</summary>
         <table>

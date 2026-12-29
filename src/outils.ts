@@ -1,3 +1,4 @@
+import { nomComplet, sansMajuscules } from '../shared/noms';
 import type { Rando } from '../shared/types';
 
 export const aujourdhui = () => {
@@ -27,3 +28,6 @@ export function nbPresents(r: Rando): number {
 
 /** Vrai quand le formulaire contient une saisie pas encore enregistrée. */
 export const formulaire = { modifie: false };
+
+/** Nom tel qu'on le montre à l'écran. */
+export const nomAffiche = (p: { prenom: string; nom: string }) => sansMajuscules(nomComplet(p));

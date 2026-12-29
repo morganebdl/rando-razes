@@ -2,7 +2,7 @@
 import type { Adherent } from '../apps-script/src/api';
 import { DIFFICULTES, type Presence, type Rando } from '../shared/types';
 
-const NOMS = `Odile Sapinette,Firmin Belcaillou,Zoé Belcaillou,Gaston Ravinel,Lucette Montclair,Jean-Noël Brindille,Colette Rocaille,
+const NOMS = `Odile Sapinette,FIRMIN BELCAILLOU,Zoé Belcaillou,Gaston Ravinel,Lucette Montclair,Jean-Noël Brindille,Colette Rocaille,
 Marcel Tilleul,Ginette Fougère,Raymond Lavande,Suzette Genêt,Achille Combelle,Paulette Garrigue,Edmond Chênevert,Yvonne Pinède,
 Hector Sentier,Josette Ruisseau,Bernard Clairbois,Odile Aubépine,Fernand Cresse,Mireille Buis,Anselme Causse,Régine Valombre,Léon Truffière`
   .split(',').map((n) => n.trim());
