@@ -101,11 +101,11 @@ export function Detail({ donnees, rando: r, appel, fini }: { donnees: Donnees; r
   const aVenir = r.statut === 'préparée';
   const modifiable = peutModifier(r, donnees.guide);
   const annuler = async () => {
-    if (!confirm(`Annuler la rando « ${r.lieu} » ?`)) return;
+    if (!confirm(`Supprimer le brouillon « ${r.lieu} » ?`)) return;
     setEnCours(true);
     try {
       const x = await appel<{ rando: Rando }>('enregistrer_rando', { rando: { ...r, statut: 'annulée' } });
-      fini(x.rando, 'La rando est annulée.');
+      fini(x.rando, 'Le brouillon est supprimé.');
     } catch (e) {
       setErreur((e as ErreurApi).message);
       setEnCours(false);
@@ -173,11 +173,11 @@ export function Detail({ donnees, rando: r, appel, fini }: { donnees: Donnees; r
         <footer class="actions">
           {erreur && <p class="avis" role="alert">{erreur}</p>}
           <a class={`bouton ${aVenir ? '' : 'secondaire'}`} href={`#/modifier/${r.id}`}>
-            {aVenir ? 'Compléter ou valider' : 'Modifier'}
+            {aVenir ? 'Modifier ou valider' : 'Modifier'}
           </a>
           {aVenir && (
             <button class="danger" onClick={annuler} disabled={enCours}>
-              {enCours ? 'Annulation…' : 'Annuler cette rando'}
+              {enCours ? 'Annulation…' : 'Supprimer le brouillon'}
             </button>
           )}
         </footer>
